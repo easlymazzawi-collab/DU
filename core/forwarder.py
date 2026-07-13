@@ -539,11 +539,21 @@ async def run_mapping_job(client, mapping: dict, stop_event: asyncio.Event | Non
 
     total_sent = sum(r["sent"] for r in results.values())
     dead_count = sum(1 for r in results.values() if r["dead"])
+    alive_chs  = [ch["title"] for ch in dest_channels if not results.get(ch["id"], {}).get("dead")]
     add_log(
         "INFO",
         f"✅ Mapping {src_raw}→{dest_main} xong: {total_sent} msg, {len(dest_channels)} kênh, {dead_count} chết",
         "forwarder",
     )
+
+    # Lưu kết quả vào dict trả về để scheduler dùng thông báo
+    results["_summary"] = {
+        "source":      src_raw,
+        "branch":      branch,
+        "total_sent":  total_sent,
+        "channels":    alive_chs,
+        "dead_count":  dead_count,
+    }
     return results
 
 

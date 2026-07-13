@@ -1,22 +1,23 @@
 """
 core/bot_handler.py — Telegram Bot handler (python-telegram-bot)
 
-Handles user-facing commands:
+Bot chạy LIÊN TỤC 24/7 từ lúc server start.
+Auto-restart ngay lập tức nếu crash.
+
+Commands:
   /start [token]  → serve media nếu có token, hoặc welcome
   /today          → gửi bài hôm nay (từ archive)
   /archive [date] → xem bài đã up theo ngày
-  /share          → tạo view code cho ngày hôm nay
+  /share          → tạo view code ngày hôm nay
   /help           → hướng dẫn
 
 File to link:
-  User gửi media → bot gom album → tạo link → trả token
-  /start fl_xxxxx → bot gửi lại file đó
+  User gửi media → gom album 2s → tạo link fl_xxx → trả link
+  User click link → /start fl_xxx → bot forward file lại
 
-Bot quản lý user:
-  Ghi nhận user khi start/interact
-  Force-join: kiểm tra kênh bắt buộc
-
-Chạy: bot.run_polling() trong thread riêng
+Notify:
+  notify_new_posts(source, count) → broadcast tới tất cả user
+  Gọi từ forwarder sau khi up bài xong
 """
 
 import asyncio
@@ -28,16 +29,26 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-_bot_app = None
+# ─── Singleton references ─────────────────────────────────────────────────────
+_bot_app   = None
+_bot_loop: Optional[asyncio.AbstractEventLoop] = None
 _bot_thread: Optional[threading.Thread] = None
+_bot_started = False
 
+
+# ─── Public API ───────────────────────────────────────────────────────────────
 
 def get_bot_token() -> str:
-    from core.db import bot_config_get
-    # Lấy từ bot_config scope "_all_" hoặc env
-    cfg = bot_config_get("_all_")
-    if cfg and cfg.get("cfg", {}).get("bot_token"):
-        return cfg["cfg"]["bot_token"]
+    """Lấy BOT_TOKEN từ DB config hoặc env."""
+    try:
+        from core.db import bot_config_get
+        cfg = bot_config_get("_all_")
+        if cfg:
+            token = (cfg.get("cfg") or {}).get("bot_token") or ""
+            if token:
+                return token
+    except Exception:
+        pass
     return os.getenv("BOT_TOKEN", "")
 
 
@@ -45,47 +56,134 @@ def is_bot_running() -> bool:
     return _bot_thread is not None and _bot_thread.is_alive()
 
 
-def start_bot():
-    """Khởi động Telegram bot trong thread nền."""
-    global _bot_thread
+def start_bot() -> bool:
+    """
+    Khởi động bot trong thread nền.
+    Tự restart nếu crash — chạy mãi mãi.
+    """
+    global _bot_thread, _bot_started
     token = get_bot_token()
     if not token:
         from core.state import add_log
-        add_log("WARN", "BOT_TOKEN chưa set — bot Telegram không chạy", "bot")
+        add_log("WARN", "BOT_TOKEN chưa set — bot Telegram chưa chạy. "
+                        "Set BOT_TOKEN trong .env hoặc Admin bot config.", "bot")
         return False
 
     if is_bot_running():
         return True
 
-    def _run():
-        asyncio.run(_run_bot(token))
+    _bot_started = True
 
-    _bot_thread = threading.Thread(target=_run, daemon=True, name="telegram-bot")
+    def _run_forever():
+        """Loop tự restart bot nếu crash."""
+        while _bot_started:
+            try:
+                from core.state import add_log
+                add_log("INFO", "Bot Telegram đang khởi động…", "bot")
+                asyncio.run(_run_bot(token))
+            except Exception as e:
+                from core.state import add_log
+                add_log("ERROR", f"Bot crash: {e} — restart sau 5s", "bot")
+                logger.error(f"Bot crash: {e}", exc_info=True)
+                time.sleep(5)
+            if not _bot_started:
+                break
+            time.sleep(2)  # Brief pause trước khi restart
+
+    _bot_thread = threading.Thread(target=_run_forever, daemon=True, name="telegram-bot")
     _bot_thread.start()
     from core.state import add_log
-    add_log("INFO", "Telegram bot đã khởi động", "bot")
+    add_log("INFO", "Bot thread đã start (auto-restart enabled)", "bot")
     return True
 
 
 def stop_bot():
-    """Dừng bot (sẽ dừng sau polling tick tiếp theo)."""
-    global _bot_app
+    """Dừng bot gracefully."""
+    global _bot_started, _bot_app
+    _bot_started = False
     if _bot_app:
         try:
-            _bot_app.stop_running()
+            # Signal stop to polling
+            asyncio.run_coroutine_threadsafe(
+                _bot_app.updater.stop(),
+                _bot_loop or asyncio.new_event_loop()
+            )
         except Exception:
             pass
 
 
+def notify_new_posts(source: str, total_sent: int, channels: list):
+    """
+    Gọi sau khi up bài xong — broadcast thông báo tới tất cả user bot.
+    source: tên nguồn bài
+    total_sent: số bài đã forward
+    channels: list tên kênh đích
+    """
+    if not _bot_loop or not _bot_app:
+        from core.state import add_log
+        add_log("WARN", "notify_new_posts: bot chưa sẵn sàng", "bot")
+        return
+
+    async def _do():
+        from core.db import bot_user_list
+        from core.state import add_log
+        import datetime
+
+        today   = datetime.date.today().strftime("%d/%m/%Y")
+        ch_text = ", ".join(channels[:3]) + (f" +{len(channels)-3} kênh" if len(channels) > 3 else "")
+        text = (
+            f"📢 *Bài mới đã lên hôm nay!*\n\n"
+            f"📅 {today}\n"
+            f"📁 Nguồn: {source}\n"
+            f"📤 Số bài: {total_sent}\n"
+            f"📡 Kênh: {ch_text}\n\n"
+            f"Bấm /today để xem bài hôm nay."
+        )
+
+        users = bot_user_list()
+        sent = 0
+        failed = 0
+        for user in users:
+            try:
+                await _bot_app.bot.send_message(
+                    chat_id=user["user_id"],
+                    text=text,
+                    parse_mode="Markdown",
+                )
+                sent += 1
+                await asyncio.sleep(0.05)   # tránh flood Bot API
+            except Exception as e:
+                failed += 1
+                err = str(e).lower()
+                if "blocked" in err or "deactivated" in err:
+                    from core.db import get_conn
+                    conn = get_conn()
+                    conn.execute("UPDATE bot_users SET is_blocked=1 WHERE user_id=?", (user["user_id"],))
+                    conn.commit()
+                    conn.close()
+
+        add_log("INFO", f"📢 Đã broadcast thông báo bài mới: {sent} user, {failed} lỗi", "bot")
+
+    asyncio.run_coroutine_threadsafe(_do(), _bot_loop)
+
+
+# ─── Internal bot runner ──────────────────────────────────────────────────────
+
 async def _run_bot(token: str):
     """Main async bot runner."""
+    global _bot_app, _bot_loop
     from telegram.ext import (
         ApplicationBuilder, CommandHandler, MessageHandler,
         CallbackQueryHandler, filters,
     )
-    global _bot_app
 
-    app = ApplicationBuilder().token(token).build()
+    _bot_loop = asyncio.get_event_loop()
+
+    app = (
+        ApplicationBuilder()
+        .token(token)
+        .build()
+    )
     _bot_app = app
 
     app.add_handler(CommandHandler("start",   cmd_start))
@@ -94,7 +192,7 @@ async def _run_bot(token: str):
     app.add_handler(CommandHandler("archive", cmd_archive))
     app.add_handler(CommandHandler("share",   cmd_share))
 
-    # Media handler — user gửi file để tạo link
+    # Media handler
     app.add_handler(MessageHandler(
         filters.ChatType.PRIVATE & (
             filters.PHOTO | filters.VIDEO | filters.Document.ALL |
@@ -103,10 +201,22 @@ async def _run_bot(token: str):
         handle_media,
     ))
 
+    app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_error_handler(_error_handler)
 
-    logger.info("Bot polling started")
-    await app.run_polling(drop_pending_updates=True)
+    from core.state import add_log
+    try:
+        me = await app.bot.get_me()
+        add_log("INFO", f"✅ Bot @{me.username} đang chạy (polling)", "bot")
+    except Exception as e:
+        add_log("ERROR", f"Bot get_me failed: {e}", "bot")
+        raise
+
+    # run_polling không return cho đến khi stop
+    await app.run_polling(
+        drop_pending_updates=True,
+        allowed_updates=["message", "callback_query"],
+    )
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -116,13 +226,27 @@ def _is_admin(user_id: int) -> bool:
     return user_id in admin_ids
 
 
+def _record_user(user):
+    try:
+        from core.db import bot_user_upsert
+        bot_user_upsert(user.id, {
+            "username":   user.username or "",
+            "first_name": user.first_name or "",
+            "last_name":  user.last_name or "",
+            "language":   user.language_code or "",
+            "is_premium": getattr(user, "is_premium", False),
+        })
+    except Exception:
+        pass
+
+
 async def _force_join_check(update, context) -> bool:
-    """Kiểm tra user đã tham gia kênh bắt buộc chưa."""
+    """True = được phép dùng. False = gửi yêu cầu join + chặn."""
     from core.db import bot_config_get
-    cfg = bot_config_get("_all_") or {}
-    channel = (cfg.get("cfg") or {}).get("force_join_channel") or os.getenv("FORCE_JOIN_CHANNEL", "")
+    cfg = (bot_config_get("_all_") or {}).get("cfg") or {}
+    channel = cfg.get("force_join_channel") or os.getenv("FORCE_JOIN_CHANNEL", "")
     if not channel:
-        return True  # không bắt buộc
+        return True
 
     user = update.effective_user
     if _is_admin(user.id):
@@ -130,76 +254,53 @@ async def _force_join_check(update, context) -> bool:
 
     try:
         member = await context.bot.get_chat_member(channel, user.id)
-        status = str(member.status).lower()
-        if any(s in status for s in ["member", "admin", "owner", "creator"]):
+        if any(s in str(member.status).lower() for s in ["member", "admin", "owner", "creator"]):
             return True
     except Exception:
         return True  # fail-open
 
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     link = f"https://t.me/{channel.lstrip('@')}" if channel.startswith("@") else None
-    buttons = []
+    btns = []
     if link:
-        buttons.append([InlineKeyboardButton("📢 Tham gia kênh", url=link)])
-    buttons.append([InlineKeyboardButton("✅ Đã tham gia — kiểm tra lại", callback_data="check_join")])
+        btns.append([InlineKeyboardButton("📢 Tham gia kênh", url=link)])
+    btns.append([InlineKeyboardButton("✅ Đã tham gia — kiểm tra lại", callback_data="check_join")])
 
     msg = update.message or (update.callback_query.message if update.callback_query else None)
     if msg:
         await msg.reply_text(
-            "🔒 Bạn cần tham gia kênh trước khi dùng bot.\nNhấn nút bên dưới rồi bấm Kiểm tra lại.",
-            reply_markup=InlineKeyboardMarkup(buttons),
+            "🔒 Bạn cần tham gia kênh bắt buộc trước.\n"
+            "Nhấn *Tham gia kênh* rồi bấm *Kiểm tra lại*.",
+            parse_mode="Markdown",
+            reply_markup=InlineKeyboardMarkup(btns),
         )
     return False
 
 
-def _record_user(user):
-    """Ghi nhận user vào DB."""
-    try:
-        from core.db import bot_user_upsert
-        bot_user_upsert(user.id, {
-            "username": user.username or "",
-            "first_name": user.first_name or "",
-            "last_name": user.last_name or "",
-            "language": user.language_code or "",
-            "is_premium": getattr(user, "is_premium", False),
-        })
-    except Exception:
-        pass
-
-
-# ─── Command Handlers ─────────────────────────────────────────────────────────
+# ─── Command handlers ─────────────────────────────────────────────────────────
 
 async def cmd_start(update, context):
-    """
-    /start          → welcome message
-    /start TOKEN    → serve media (file-to-link / view code)
-    /start fl_xxx   → file link
-    /start vc_xxx   → view code
-    """
     user = update.effective_user
     _record_user(user)
-
     if not await _force_join_check(update, context):
         return
 
     args = context.args
     if args:
-        token = args[0]
-        await _serve_token(update, context, token)
+        await _serve_token(update, context, args[0])
         return
 
     from core.state import add_log
-    add_log("INFO", f"User /start: @{user.username or user.id}", "bot")
-
+    add_log("INFO", f"/start: @{user.username or user.id}", "bot")
     await update.message.reply_text(
-        f"👋 Xin chào {user.first_name}!\n\n"
-        "Tôi là bot hỗ trợ xem bài và share media.\n\n"
-        "Các lệnh:\n"
+        f"👋 Xin chào *{user.first_name}*!\n\n"
+        "📋 Các lệnh:\n"
         "/today — Xem bài hôm nay\n"
-        "/archive — Xem bài đã up\n"
-        "/share — Tạo link share ngày hôm nay\n"
+        "/archive — Xem bài đã up theo ngày\n"
+        "/share — Tạo link share hôm nay\n"
         "/help — Hướng dẫn\n\n"
-        "💡 Gửi ảnh/video/file cho tôi để tạo link chia sẻ."
+        "💡 Gửi ảnh/video/file để tạo link chia sẻ.",
+        parse_mode="Markdown",
     )
 
 
@@ -207,80 +308,70 @@ async def cmd_help(update, context):
     user = update.effective_user
     _record_user(user)
     await update.message.reply_text(
-        "📖 *Hướng dẫn sử dụng*\n\n"
-        "*/today* — Nhận bài hôm nay từ bot\n"
-        "*/archive [ngày]* — Xem bài đã up (VD: `/archive 13/07/2026`)\n"
-        "*/share* — Tạo link share archive ngày hôm nay\n\n"
-        "*Gửi file trực tiếp* → Bot tạo link tạm thời để chia sẻ\n\n"
-        "_Nội dung có thể hết hạn sau một thời gian._",
+        "📖 *Hướng dẫn*\n\n"
+        "*/today* — Nhận bài hôm nay\n"
+        "*/archive* — Danh sách 5 ngày gần nhất\n"
+        "*/archive DD/MM/YYYY* — Xem ngày cụ thể\n"
+        "*/share* — Tạo link share ngày hôm nay\n\n"
+        "*Gửi file/ảnh/video* → Bot tạo link tạm để chia sẻ\n\n"
+        "📢 Bot tự thông báo khi có bài mới.",
         parse_mode="Markdown",
     )
 
 
 async def cmd_today(update, context):
-    """Gửi bài hôm nay từ archive."""
     user = update.effective_user
     _record_user(user)
-
     if not await _force_join_check(update, context):
         return
 
     import datetime
     today = datetime.date.today().isoformat()
-
     from core.db import archive_list
     entries = archive_list(date_from=today, date_to=today)
 
     if not entries:
         await update.message.reply_text(
-            f"📅 Hôm nay ({today}) chưa có bài nào được lưu.\n"
-            "Bot sẽ cập nhật sau khi admin up bài."
+            f"📅 Hôm nay ({today}) chưa có bài.\n"
+            "Bot sẽ thông báo ngay khi có bài mới. 🔔"
         )
         return
 
     entry = entries[0]
-    share_token = entry.get("share_token") or f"day_{today.replace('-','')}"
-
-    from core.state import add_log
-    add_log("INFO", f"User /today: @{user.username or user.id} → {today}", "bot")
-
+    token = entry.get("share_token") or f"day_{today.replace('-','')}"
     await update.message.reply_text(
         f"📅 *Bài hôm nay — {today}*\n\n"
         f"Nguồn: {entry.get('source','?')}\n"
-        f"Số bài: {entry.get('posts', 0)}\n"
-        f"Token: `{share_token}`\n\n"
-        f"Gõ `/start {share_token}` để xem lại bất kỳ lúc nào.",
+        f"Số bài: {entry.get('posts', 0)}\n\n"
+        f"Token xem: `{token}`\n"
+        f"/start {token} — xem lại bất kỳ lúc nào",
         parse_mode="Markdown",
     )
 
 
 async def cmd_archive(update, context):
-    """Xem bài đã up theo ngày."""
     user = update.effective_user
     _record_user(user)
-
     if not await _force_join_check(update, context):
         return
 
     from core.db import archive_list
-
     args = context.args
+
     if not args:
-        # Hiện 5 ngày gần nhất
-        entries = archive_list()[:5]
+        entries = archive_list()[:7]
         if not entries:
             await update.message.reply_text("📂 Chưa có bài nào được lưu.")
             return
-        lines = ["📂 *Kho bài đã up:*\n"]
+        lines = ["📂 *Bài đã up gần đây:*\n"]
         for e in entries:
-            lines.append(f"• {e['date']} — {e.get('source','?')} — {e.get('posts',0)} bài")
-        lines.append(f"\nGõ `/archive DD/MM/YYYY` để xem ngày cụ thể.")
+            lines.append(f"• `{e['date']}` — {e.get('source','?')} — {e.get('posts',0)} bài")
+        lines.append("\n_Gõ /archive DD/MM/YYYY để xem ngày cụ thể_")
         await update.message.reply_text("\n".join(lines), parse_mode="Markdown")
         return
 
-    # Parse date
-    date_str = args[0]
     import re
+    date_str = args[0]
     m = re.match(r"(\d{1,2})[/\-\.](\d{1,2})[/\-\.](\d{2,4})", date_str)
     if m:
         dd, mm, yy = m.groups()
@@ -296,256 +387,195 @@ async def cmd_archive(update, context):
         return
 
     entry = entries[0]
-    share_token = entry.get("share_token") or f"day_{iso.replace('-','')}"
+    token = entry.get("share_token") or f"day_{iso.replace('-','')}"
     await update.message.reply_text(
         f"📂 *Bài ngày {date_str}*\n\n"
         f"Nguồn: {entry.get('source','?')}\n"
         f"Số bài: {entry.get('posts', 0)}\n"
-        f"Token xem: `{share_token}`",
+        f"Token: `{token}`",
         parse_mode="Markdown",
     )
 
 
 async def cmd_share(update, context):
-    """Tạo view code cho ngày hôm nay."""
     user = update.effective_user
     _record_user(user)
-
     if not await _force_join_check(update, context):
         return
 
     import datetime
     today = datetime.date.today().isoformat()
     code  = f"day_{today.replace('-','')}"
-
     from core.db import view_code_create
-    view_code_create(code, "today", content_ref=today, expires_at=None)
-
+    view_code_create(code, "today", content_ref=today)
     await update.message.reply_text(
-        f"🔗 *Link share hôm nay ({today})*\n\n"
-        f"Mã xem: `{code}`\n"
-        f"Gửi mã này vào bất kỳ bot nào trong hệ thống để xem bài.",
+        f"🔗 *Link share hôm nay*\n\n"
+        f"Mã: `{code}`\n\n"
+        f"Gửi mã này vào bot để xem bài hôm nay.",
         parse_mode="Markdown",
     )
 
 
-# ─── Media handler (file to link) ────────────────────────────────────────────
+# ─── Callback handler ─────────────────────────────────────────────────────────
 
-_album_pending: dict = {}  # chat_id: {group_id: [Message]}
-_album_timers: dict  = {}  # chat_id: {group_id: asyncio.Handle}
+async def handle_callback(update, context):
+    q = update.callback_query
+    await q.answer()
+    if q.data == "check_join":
+        user = q.from_user
+        ok = await _force_join_check(update, context)
+        if ok:
+            await q.message.edit_text("✅ Đã xác nhận tham gia. Gửi /start để bắt đầu.")
+        # else: _force_join_check đã gửi lại prompt
+
+
+# ─── Media handler (file-to-link) ────────────────────────────────────────────
+
+_album_pending: dict = {}
+_album_timers: dict  = {}
 
 
 async def handle_media(update, context):
-    """Nhận media → gom album → tạo file link."""
     user = update.effective_user
     if not update.message:
         return
-
     _record_user(user)
-
     if not await _force_join_check(update, context):
         return
 
-    msg = update.message
-    chat_id   = msg.chat_id
-    group_id  = msg.media_group_id
+    msg      = update.message
+    chat_id  = msg.chat_id
+    group_id = msg.media_group_id
 
     if group_id:
-        # Album — gom lại rồi flush sau 2s
-        if chat_id not in _album_pending:
-            _album_pending[chat_id] = {}
-        if group_id not in _album_pending[chat_id]:
-            _album_pending[chat_id][group_id] = []
-        _album_pending[chat_id][group_id].append(msg)
-
-        # Cancel timer cũ
+        _album_pending.setdefault(chat_id, {}).setdefault(group_id, []).append(msg)
         key = (chat_id, group_id)
         if key in _album_timers:
             _album_timers[key].cancel()
-
-        # Đặt timer flush sau 2s
         loop = asyncio.get_event_loop()
-        handle = loop.call_later(2.0, lambda: asyncio.ensure_future(
-            _flush_album(context, chat_id, group_id, user)
-        ))
-        _album_timers[key] = handle
+        _album_timers[key] = loop.call_later(
+            2.0,
+            lambda: asyncio.ensure_future(_flush_album(context, chat_id, group_id, user))
+        )
     else:
-        # Single media
-        await _create_single_link(context, msg, user)
+        await _create_file_link(context, [msg], user)
 
 
-async def _flush_album(context, chat_id: int, group_id: str, user):
-    """Flush album sau khi gom đủ."""
+async def _flush_album(context, chat_id, group_id, user):
     msgs = _album_pending.get(chat_id, {}).pop(group_id, [])
-    key  = (chat_id, group_id)
-    _album_timers.pop(key, None)
-    if not msgs:
-        return
-    await _create_album_link(context, msgs, user)
+    _album_timers.pop((chat_id, group_id), None)
+    if msgs:
+        await _create_file_link(context, msgs, user)
 
 
-async def _create_single_link(context, msg, user):
-    """Tạo link cho 1 media đơn."""
+async def _create_file_link(context, msgs: list, user):
     import uuid
-    from core.db import file_link_create
-    from core.db import bot_config_get
+    from core.db import file_link_create, bot_config_get
     from core.state import add_log
 
-    cfg = (bot_config_get("_all_") or {}).get("cfg") or {}
+    cfg        = (bot_config_get("_all_") or {}).get("cfg") or {}
     expiry_min = int(cfg.get("fileToLinkAutoDeleteMinutes") or 60)
     expires_at = time.time() + expiry_min * 60 if expiry_min > 0 else None
 
-    token = f"fl_{uuid.uuid4().hex[:8]}"
-    file_ref = _get_file_ref(msg)
+    token     = f"fl_{uuid.uuid4().hex[:8]}"
+    file_refs = ",".join(filter(None, (_get_file_ref(m) for m in msgs)))
 
     file_link_create(
-        token=token,
-        owner_id=user.id,
+        token=token, owner_id=user.id,
         owner_name=user.username or user.first_name or str(user.id),
-        expires_at=expires_at,
-        bot_alias="",
-        caption_txt="",
-        file_refs=file_ref,
+        expires_at=expires_at, bot_alias="",
+        caption_txt="", file_refs=file_refs,
     )
 
-    bot_username = (await context.bot.get_me()).username
-    link = f"https://t.me/{bot_username}?start={token}"
+    try:
+        me   = await context.bot.get_me()
+        link = f"https://t.me/{me.username}?start={token}"
+    except Exception:
+        link = f"?start={token}"
 
-    add_log("INFO", f"File link: @{user.username or user.id} → {token}", "bot")
+    count = len(msgs)
+    label = f"{count} media" if count > 1 else "1 file"
+    expire_note = f"\n⏱ Hết hạn sau {expiry_min} phút." if expiry_min else ""
 
-    await msg.reply_text(
-        f"🔗 *Link chia sẻ của bạn:*\n\n`{link}`\n\n"
-        + (f"⏱ Hết hạn sau {expiry_min} phút." if expiry_min else ""),
-        parse_mode="Markdown",
-    )
-
-
-async def _create_album_link(context, msgs: list, user):
-    """Tạo link cho album."""
-    import uuid
-    from core.db import file_link_create
-    from core.db import bot_config_get
-    from core.state import add_log
-
-    cfg = (bot_config_get("_all_") or {}).get("cfg") or {}
-    expiry_min = int(cfg.get("fileToLinkAutoDeleteMinutes") or 60)
-    expires_at = time.time() + expiry_min * 60 if expiry_min > 0 else None
-
-    token    = f"fl_{uuid.uuid4().hex[:8]}"
-    file_refs = ",".join(_get_file_ref(m) for m in msgs if _get_file_ref(m))
-
-    file_link_create(
-        token=token,
-        owner_id=user.id,
-        owner_name=user.username or user.first_name or str(user.id),
-        expires_at=expires_at,
-        bot_alias="",
-        caption_txt="",
-        file_refs=file_refs,
-    )
-
-    bot_username = (await context.bot.get_me()).username
-    link = f"https://t.me/{bot_username}?start={token}"
-
-    add_log("INFO", f"Album link: @{user.username or user.id} → {token} ({len(msgs)} media)", "bot")
-
+    add_log("INFO", f"File link: @{user.username or user.id} → {token} ({label})", "bot")
     await msgs[-1].reply_text(
-        f"🔗 *Link album {len(msgs)} media:*\n\n`{link}`\n\n"
-        + (f"⏱ Hết hạn sau {expiry_min} phút." if expiry_min else ""),
+        f"🔗 *Link {label}:*\n\n`{link}`{expire_note}",
         parse_mode="Markdown",
     )
 
 
 def _get_file_ref(msg) -> str:
-    """Lấy file_id từ message."""
     for attr in ["photo", "video", "document", "audio", "voice", "video_note", "animation"]:
         obj = getattr(msg, attr, None)
         if obj:
-            if isinstance(obj, list):
-                return obj[-1].file_id if obj else ""
-            return getattr(obj, "file_id", "")
+            return obj[-1].file_id if isinstance(obj, list) and obj else getattr(obj, "file_id", "")
     return ""
 
 
-# ─── Serve token ──────────────────────────────────────────────────────────────
+# ─── Serve token (/start TOKEN) ───────────────────────────────────────────────
 
 async def _serve_token(update, context, token: str):
-    """Serve media khi user click /start TOKEN."""
     from core.db import file_link_list, view_code_resolve, archive_list
     from core.state import add_log
 
     user = update.effective_user
-    add_log("INFO", f"Serve token: {token} → @{user.username or user.id}", "bot")
+    add_log("INFO", f"serve token={token} user=@{user.username or user.id}", "bot")
 
-    # 1. File link (fl_xxx)
+    # File link: fl_xxx
     if token.startswith("fl_"):
         links = file_link_list()
-        link = next((l for l in links if l["token"] == token), None)
+        link  = next((l for l in links if l["token"] == token), None)
         if not link:
-            await update.message.reply_text("❌ Link không tồn tại hoặc đã hết hạn.")
+            await update.message.reply_text("❌ Link không tồn tại hoặc đã xóa.")
             return
         if link.get("expires_at") and time.time() > link["expires_at"]:
             await update.message.reply_text("⏱ Link này đã hết hạn.")
             return
-        file_refs = (link.get("file_refs") or "").split(",")
-        if not file_refs or not file_refs[0]:
-            await update.message.reply_text("❌ File không còn khả dụng.")
+        refs = [r for r in (link.get("file_refs") or "").split(",") if r]
+        if not refs:
+            await update.message.reply_text("❌ File không còn.")
             return
-        for file_ref in file_refs:
-            if file_ref:
+        for ref in refs:
+            try:
+                await context.bot.send_document(update.effective_chat.id, ref)
+            except Exception:
                 try:
-                    await context.bot.copy_message(
-                        chat_id=update.effective_chat.id,
-                        from_chat_id=link["owner_id"],
-                        message_id=int(file_ref) if file_ref.isdigit() else None,
-                    )
-                except Exception:
-                    # Fallback: send file_id trực tiếp
-                    try:
-                        await context.bot.send_document(
-                            chat_id=update.effective_chat.id,
-                            document=file_ref,
-                        )
-                    except Exception as e:
-                        await update.message.reply_text(f"❌ Không gửi được file: {e}")
+                    await context.bot.send_photo(update.effective_chat.id, ref)
+                except Exception as e:
+                    await update.message.reply_text(f"❌ Không gửi được: {e}")
         return
 
-    # 2. View code (day_xxx)
+    # Day token: day_YYYYMMDD
     if token.startswith("day_"):
-        date_part = token[4:]  # YYYYMMDD
+        date_part = token[4:]
         if len(date_part) == 8:
             iso = f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:]}"
             entries = archive_list(date_from=iso, date_to=iso)
             if entries:
-                entry = entries[0]
+                e = entries[0]
                 await update.message.reply_text(
                     f"📅 *Bài ngày {iso}*\n\n"
-                    f"Nguồn: {entry.get('source','?')}\n"
-                    f"Số bài: {entry.get('posts', 0)}\n"
-                    f"Nhánh: {entry.get('branch', '?')}",
+                    f"Nguồn: {e.get('source','?')}\n"
+                    f"Số bài: {e.get('posts',0)}",
                     parse_mode="Markdown",
                 )
                 return
 
-    # 3. Generic view code
-    record = view_code_resolve(token)
-    if record:
+    # Generic view code
+    rec = view_code_resolve(token)
+    if rec:
         await update.message.reply_text(
-            f"✅ Mã `{token}` hợp lệ.\nNội dung: {record.get('content_ref', '?')}",
+            f"✅ Mã `{token}` hợp lệ.\nNội dung: {rec.get('content_ref','?')}",
             parse_mode="Markdown",
         )
         return
 
-    await update.message.reply_text(
-        f"❌ Token `{token}` không hợp lệ hoặc đã hết hạn.",
-        parse_mode="Markdown",
-    )
+    await update.message.reply_text(f"❌ Token `{token}` không hợp lệ hoặc đã hết hạn.")
 
 
 # ─── Error handler ────────────────────────────────────────────────────────────
 
 async def _error_handler(update, context):
     from core.state import add_log
-    err = str(context.error)
-    add_log("ERROR", f"Bot error: {err[:200]}", "bot")
+    add_log("ERROR", f"Bot error: {str(context.error)[:150]}", "bot")
     logger.error(f"Bot error: {context.error}", exc_info=context.error)

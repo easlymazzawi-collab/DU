@@ -51,13 +51,12 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Auto-reconnect check: {e}")
 
-    # Khởi động Telegram Bot (nếu có BOT_TOKEN)
+    # Khởi động Telegram Bot 24/7 (độc lập với runtime START/STOP)
     try:
         from core.bot_handler import start_bot
-        if os.getenv("BOT_TOKEN") or _check_bot_token():
-            started = start_bot()
-            if not started:
-                add_log("INFO", "BOT_TOKEN chưa set — bot Telegram chưa chạy", "bot")
+        started = start_bot()
+        if not started:
+            add_log("INFO", "BOT_TOKEN chưa set — cấu hình trong .env hoặc tab Admin bot", "bot")
     except Exception as e:
         add_log("WARN", f"Bot startup: {e}", "bot")
 
