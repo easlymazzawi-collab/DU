@@ -21,7 +21,8 @@ def list_app_data():
 @router.get("/api/app-data/{key}")
 def get_app_data(key: str):
     value = app_data_get(key)
-    return {"ok": True, "key": key, "value": value}
+    found = value is not None
+    return {"ok": True, "key": key, "value": value, "found": found}
 
 
 @router.put("/api/app-data/{key}")

@@ -14,8 +14,38 @@ router = APIRouter()
 @router.get("/api/logs/")
 def list_logs(limit: Optional[int] = 100, offset: Optional[int] = 0,
               action: Optional[str] = None):
-    logs = forward_logs_list(limit=limit or 100, offset=offset or 0, action=action)
-    return {"ok": True, "data": logs, "count": len(logs)}
+    """Return logs as direct array (UI calls this via fetch() expecting array)."""
+    import datetime
+    db_logs = forward_logs_list(limit=limit or 100, offset=offset or 0, action=action)
+    runtime_logs = get_log_history(last_n=min(limit or 100, 200))
+
+    # Merge runtime + DB logs, newest first
+    combined = []
+    for entry in runtime_logs[:50]:
+        combined.append({
+            "id": None,
+            "created_at": datetime.datetime.fromtimestamp(entry["ts"]).isoformat(),
+            "status": entry["level"],
+            "action": "log",
+            "detail": entry["msg"],
+            "source": entry["source"],
+            "content_preview": entry["msg"],
+            "mapping_id": None,
+            "message_id": None,
+            "error": None,
+        })
+    for row in db_logs[:30]:
+        combined.append({
+            **row,
+            "content_preview": row.get("detail") or row.get("action"),
+            "mapping_id": row.get("id"),
+            "message_id": None,
+            "error": None,
+        })
+
+    combined.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+    # Return as plain array — UI does: Array.isArray(rows) ? rows : []
+    return combined[:limit or 100]
 
 
 @router.get("/api/logs/{log_id}")
@@ -39,9 +69,15 @@ def clear_all_logs():
     return {"ok": True}
 
 
+@router.get("/api/realtime/stream")
+async def realtime_stream(request: Request):
+    """SSE endpoint (primary) — /api/realtime/stream — stream events realtime."""
+    return await _sse_generator(request)
+
+
 @router.get("/api/logs/stream")
 async def log_stream(request: Request):
-    """SSE endpoint — stream log realtime tới browser."""
+    """SSE endpoint (alt) — /api/logs/stream."""
     q = subscribe_logs()
 
     async def generate():
@@ -56,6 +92,28 @@ async def log_stream(request: Request):
                     yield f"data: {json.dumps(entry)}\n\n"
                 except asyncio.TimeoutError:
                     # Send heartbeat
+                    yield "data: {\"type\":\"ping\"}\n\n"
+        finally:
+            unsubscribe_logs(q)
+
+    return await _sse_generator(request)
+
+
+async def _sse_generator(request: Request):
+    """Common SSE generator."""
+    q = subscribe_logs()
+
+    async def generate():
+        try:
+            yield f"data: {json.dumps({'type': 'connected', 'msg': 'SSE connected'})}\n\n"
+            while True:
+                if await request.is_disconnected():
+                    break
+                try:
+                    entry = await asyncio.wait_for(q.get(), timeout=1.0)
+                    payload = {**entry, "type": "log"}
+                    yield f"data: {json.dumps(payload)}\n\n"
+                except asyncio.TimeoutError:
                     yield "data: {\"type\":\"ping\"}\n\n"
         finally:
             unsubscribe_logs(q)

@@ -12,6 +12,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from contextlib import asynccontextmanager
 
 from core.db import init_db
@@ -97,16 +98,25 @@ for r in [
 ]:
     app.include_router(r)
 
+# ─── Static files ─────────────────────────────────────────────────────────────
+_base_dir = os.path.dirname(__file__)
+_static_dir = os.path.join(_base_dir, "static")
+if os.path.isdir(_static_dir):
+    app.mount("/static", StaticFiles(directory=_static_dir), name="static")
+
 
 # ─── Serve UI ─────────────────────────────────────────────────────────────────
 
 @app.get("/")
 def serve_ui():
-    """Serve the UpBain Control web dashboard."""
-    ui_path = os.path.join(os.path.dirname(__file__), "index.html")
-    if os.path.exists(ui_path):
-        return FileResponse(ui_path, media_type="text/html")
-    return JSONResponse({"error": "index.html not found"}, status_code=404)
+    """Serve the clean UpBain Control web dashboard (app.html with external CSS/JS)."""
+    base = os.path.dirname(__file__)
+    # Prefer the clean separated version
+    for name in ("app.html", "index.html"):
+        p = os.path.join(base, name)
+        if os.path.exists(p):
+            return FileResponse(p, media_type="text/html")
+    return JSONResponse({"error": "UI not found. Ensure app.html or index.html is present."}, status_code=404)
 
 
 @app.get("/dashboard")
