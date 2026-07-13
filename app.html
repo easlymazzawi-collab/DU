@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UpBain Control - Web Dashboard</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%234b6cff'/%3E%3Ctext x='32' y='42' font-size='34' text-anchor='middle' font-family='sans-serif' fill='white' font-weight='bold'%3EU%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/css/main.css">
+</head>
+<body>
+  <a href="#mainContent" class="skip-link">Bỏ qua đến nội dung chính</a>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><i data-lucide="bot" class="icon" aria-hidden="true"></i></div>
+        <div>
+          <strong>UpBain Control</strong>
+          <span>Topic forward automation</span>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Điều hướng dashboard">
+        <div class="nav-label">Vận hành</div>
+        <button class="nav-link active" type="button" data-tab="dashboard">
+          <span class="nav-icon"><i data-lucide="layout-dashboard" class="icon" aria-hidden="true"></i></span>
+          <span>Điều khiển</span>
+        </button>
+        <button class="nav-link" type="button" data-tab="topics">
+          <span class="nav-icon"><i data-lucide="megaphone" class="icon" aria-hidden="true"></i></span>
+          <span>Up bài ads</span>
+          <span class="nav-count" id="navTopics">4</span>
+        </button>
+        <button class="nav-link" type="button" data-tab="alltask">
+          <span class="nav-icon"><i data-lucide="badge-percent" class="icon" aria-hidden="true"></i></span>
+          <span>Ads cuối</span>
+        </button>
+        <button class="nav-link" type="button" data-tab="botops">
+          <span class="nav-icon"><i data-lucide="workflow" class="icon" aria-hidden="true"></i></span>
+          <span>Vận hành bot</span>
+        </button>
+        <div class="nav-sublist" aria-label="Mục nhỏ Vận hành bot">
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-users">User của bot</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-modules">Cấu hình bot</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-archive">Kho bài đã up</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-filelink">File to link</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-filelink-shares">Kho link share</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-viewcodes">Mã xem</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botops" data-subpage-target="botops-antiflood">Anti-flood</button>
+        </div>
+        <button class="nav-link" type="button" data-tab="botadmin">
+          <span class="nav-icon"><i data-lucide="shield" class="icon" aria-hidden="true"></i></span>
+          <span>Admin bot</span>
+        </button>
+        <div class="nav-sublist" aria-label="Mục nhỏ Admin bot">
+          <button class="nav-sublink" type="button" data-subpage-nav="botadmin" data-subpage-target="botadmin-forum">Forum chung admin</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botadmin" data-subpage-target="botadmin-topics">Topic quản lí từng bot</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botadmin" data-subpage-target="botadmin-progress">Tiến độ up từng topic</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botadmin" data-subpage-target="botadmin-invite">Mời bot vào forum</button>
+          <button class="nav-sublink" type="button" data-subpage-nav="botadmin" data-subpage-target="botadmin-logs">Log hệ thống & spam</button>
+        </div>
+        <button class="nav-link" type="button" data-tab="channels">
+          <span class="nav-icon"><i data-lucide="radio-tower" class="icon" aria-hidden="true"></i></span>
+          <span>Kênh & folder</span>
+          <span class="nav-count" id="navChannels">8</span>
+        </button>
+
+        <div class="nav-label">Hệ thống</div>
+        <button class="nav-link" type="button" data-tab="schedule">
+          <span class="nav-icon"><i data-lucide="calendar-clock" class="icon" aria-hidden="true"></i></span>
+          <span>Lịch auto</span>
+        </button>
+        <button class="nav-link" type="button" data-tab="telegram">
+          <span class="nav-icon"><i data-lucide="user-cog" class="icon" aria-hidden="true"></i></span>
+          <span>Admin userbot</span>
+        </button>
+        <button class="nav-link" type="button" data-tab="import">
+          <span class="nav-icon"><i data-lucide="database" class="icon" aria-hidden="true"></i></span>
+          <span>Backup & dữ liệu</span>
+        </button>
+        <button class="nav-link" type="button" data-tab="logs">
+          <span class="nav-icon"><i data-lucide="terminal" class="icon" aria-hidden="true"></i></span>
+          <span>Log realtime</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-tools">
+        <button class="btn btn-ghost btn-block" type="button" id="paletteBtn" aria-label="Mở command palette">
+          <i data-lucide="command" class="icon" aria-hidden="true"></i><span>Tìm nhanh</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+      </div>
+
+      <div class="account">
+        <div class="avatar">AD</div>
+        <div>
+          <strong>Admin</strong>
+          <span>Local dashboard</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main" id="mainContent" tabindex="-1">
+      <header class="topbar">
+        <div class="page-title">
+          <h1>UpBain Web Dashboard</h1>
+          <p>Userbot, mapping ads/không ads, up qua bot, ads cuối, lịch auto và log.</p>
+        </div>
+        <div class="topbar-actions">
+          <span class="live" id="backendStatusBadge" data-state="unknown" title="Trạng thái kết nối backend">
+            <span class="dot"></span>
+            <span id="backendStatusLabel">Backend…</span>
+          </span>
+          <button class="btn btn-secondary" type="button" id="backendRetryBtn" title="Kiểm tra lại kết nối backend"><i data-lucide="refresh-cw" class="icon" aria-hidden="true"></i>Thử lại</button>
+          <span class="live"><span class="dot"></span><span id="liveLabel">Realtime local</span></span>
+          <button class="btn btn-success" type="button" id="startBtn"><i data-lucide="play" class="icon" aria-hidden="true"></i>START</button>
+          <button class="btn btn-danger" type="button" id="stopBtn"><i data-lucide="square" class="icon" aria-hidden="true"></i>STOP</button>
+          <!-- login disabled: nút đăng xuất admin đã ẩn -->
+        </div>
+      </header>
+
+      <div class="content">
+        <section class="section active" id="dashboard">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Điều khiển</h2>
+              <p>Trạng thái userbot, auto runner, kho topic và các lệnh chạy nhanh.</p>
+            </div>
+            <div class="toolbar">
+              <button class="btn btn-success" type="button" data-action="run_full_cycle"><i data-lucide="play" class="icon"></i>Run</button>
+              <button class="btn btn-secondary" type="button" data-action="run_all_topics">Chạy riêng mapping bài</button>
+              <button class="btn btn-secondary" type="button" data-action="run_all_task">Chạy ads cuối</button>
+            </div>
+          </div>
+          <div class="grid">
+            <article class="stat span-3">
+              <div class="stat-head"><span>Userbot</span><span class="stat-icon"><i data-lucide="user-check" class="icon" aria-hidden="true"></i></span></div>
+              <strong id="stBot">Ready</strong>
+              <small>API/session đã sẵn sàng</small>
+            </article>
+            <article class="stat span-3">
+              <div class="stat-head"><span>Auto</span><span class="stat-icon"><i data-lucide="timer-reset" class="icon" aria-hidden="true"></i></span></div>
+              <strong id="stAuto">Armed</strong>
+              <small>START bật lịch và stock watcher</small>
+            </article>
+            <article class="stat span-3">
+              <div class="stat-head"><span>Topic nguồn</span><span class="stat-icon"><i data-lucide="folder-tree" class="icon" aria-hidden="true"></i></span></div>
+              <strong id="stTopics">7</strong>
+              <small>Ads + Up bài branches</small>
+            </article>
+            <article class="stat span-3">
+              <div class="stat-head"><span>Kênh đích</span><span class="stat-icon"><i data-lucide="radio-tower" class="icon" aria-hidden="true"></i></span></div>
+              <strong id="stChannels">8</strong>
+              <small>Pool ads và pool không ads</small>
+            </article>
+            <div class="panel span-7">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Thống kê toàn bộ hệ thống</h3>
+                  <span>Mapping, bot, user, archive, queue và cảnh báo gom về một chỗ.</span>
+                </div>
+              </div>
+              <div class="system-overview-grid" id="systemOverviewList"></div>
+            </div>
+            <div class="panel span-5">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Máy đang chạy tool</h3>
+                  <span>CPU, RAM, ổ đĩa; có API backend thì nhận số thật.</span>
+                </div>
+                <button class="btn btn-secondary" type="button" id="refreshSystemStatsBtn"><i data-lucide="refresh-cw" class="icon"></i>Refresh</button>
+              </div>
+              <div class="machine-grid" id="machineStatsList"></div>
+            </div>
+            <div class="panel span-7">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Kho media theo topic</h3>
+                  <span>Stock watcher sẽ chờ đủ bài rồi gửi /upngay, không up bừa khi thiếu.</span>
+                </div>
+                <button class="btn btn-warning" type="button" data-action="scan_topic"><i data-lucide="scan-line" class="icon"></i>Scan</button>
+              </div>
+              <div class="table" id="inventoryList"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="topics">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Up bài ads / không ads</h2>
+              <p>Một mapping, nhiều nhánh: ads · noads · ads + final. Nguồn chỉ một, đích thêm nhiều kênh/nhóm/tên kênh. Có thể gắn token bot + kênh bắt buộc tham gia cho từng mapping.</p>
+            </div>
+            <button class="btn btn-secondary" type="button" data-action="gen_topic_map"><i data-lucide="file-text" class="icon"></i>Sinh topic_map.txt</button>
+          </div>
+          <div class="panel span-12">
+            <div class="panel-head">
+              <div class="panel-title">
+                <h3>Bài ads vận hành</h3>
+                <span>Nguồn ads dùng để chèn vào nhánh up bài có ads, hỗ trợ link/kênh/nhóm mọi định dạng.</span>
+              </div>
+              <button class="btn btn-warning" type="button" data-action="probe_ads_source"><i data-lucide="search" class="icon"></i>Check nguồn ads</button>
+            </div>
+            <div class="grid">
+              <form class="card form span-4" id="adSourceForm">
+                <div class="field">
+                  <label for="adSourceInput">Link/kênh/nhóm ads</label>
+                  <input class="input" id="adSourceInput" name="adSourceInput" placeholder="https://t.me/... hoặc -100444555666" required>
+                  <span class="field-hint">Tên kênh sẽ tự cập nhật từ userbot. Chỉ có 1 nguồn ads.</span>
+                </div>
+                <button class="btn btn-primary" type="submit"><i data-lucide="plus" class="icon"></i>Lưu nguồn ads</button>
+              </form>
+              <div class="table span-8" id="adSourceList"></div>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="panel span-12" id="mappingPanel">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Mapping đang có</h3>
+                  <span>Folder/link/kênh/nhóm ở mapping là khóa mục tiêu, chỉ up trong đúng mục tiêu đó. Nhánh ads/noads chọn ngay trong từng dòng. Mỗi mapping mặc định đang thu gọn — bấm vào dòng để bung panel chỉnh sửa.</span>
+                </div>
+                <div class="panel-actions">
+                  <button class="btn btn-primary" type="button" id="topicFormToggleBtn"><i data-lucide="plus" class="icon"></i>Thêm mapping</button>
+                  <button class="btn btn-ghost btn-mini" type="button" id="mappingExpandAllBtn" title="Mở rộng tất cả">Mở rộng tất cả</button>
+                  <button class="btn btn-ghost btn-mini" type="button" id="mappingCollapseAllBtn" title="Thu gọn tất cả">Thu gọn tất cả</button>
+                </div>
+              </div>
+              <div id="topicFormHint" class="topic-form-hint">
+                <p>Bấm <strong>Thêm mapping</strong> ở góc phải để tạo mapping mới — một nguồn, nhiều đích, chọn nhánh ads/noads/ads+final, gắn token bot nếu cần.</p>
+              </div>
+              <form class="topic-form" id="topicForm" hidden>
+                <div class="topic-form-grid">
+                  <div class="field">
+                    <label for="topicSource">Nguồn</label>
+                    <input class="input" id="topicSource" name="topicSource" placeholder="Link bài bắt đầu, ID, @kênh, nhóm, topic hoặc -100123:5:678" required>
+                  </div>
+                  <div class="field">
+                    <label for="topicTitle">Tên hiển thị</label>
+                    <input class="input" id="topicTitle" name="topicTitle" placeholder="Tự nhận nếu bỏ trống">
+                  </div>
+                  <div class="field">
+                    <label for="channelCmd">Đích chính</label>
+                    <input class="input" id="channelCmd" name="channelCmd" placeholder="ID, @kênh, link nhóm, tên kênh hoặc /alias" required>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Đích thêm</label>
+                  <div class="destination-stack" id="topicDestinationStack">
+                    <div class="destination-row">
+                      <input class="input" name="topicDestinations" placeholder="Thêm ID/kênh/nhóm/link/tên kênh">
+                      <button class="btn-icon" type="button" data-remove-destination title="Xóa đích">×</button>
+                    </div>
+                  </div>
+                  <button class="btn btn-secondary" type="button" data-add-destination="topicDestinationStack" data-name="topicDestinations" data-placeholder="Thêm ID/kênh/nhóm/link/tên kênh">+ Thêm đích</button>
+                </div>
+                <div class="topic-form-grid">
+                  <div class="field">
+                    <label for="targetMedia">Số media</label>
+                    <input class="input" id="targetMedia" name="targetMedia" type="number" min="0" placeholder="30">
+                  </div>
+                  <div class="field">
+                    <label for="targetPosts">Số bài</label>
+                    <input class="input" id="targetPosts" name="targetPosts" type="number" min="0" placeholder="bỏ trống">
+                  </div>
+                  <div class="field">
+                    <label for="startLink">Bài bắt đầu</label>
+                    <input class="input" id="startLink" name="startLink" placeholder="Link bài trong topic, msg ID hoặc bỏ trống để dùng cursor">
+                  </div>
+                </div>
+                <div class="field" id="finalPostSourceField" style="display:none;">
+                  <label for="finalPostSource">Bài cuối riêng</label>
+                  <input class="input" id="finalPostSource" name="finalPostSource" placeholder="Link/nhóm ads cuối riêng cho mapping này">
+                </div>
+                <div class="topic-form-grid">
+                  <div class="field">
+                    <label for="topicBranch">Chế độ</label>
+                    <select class="select" id="topicBranch" name="topicBranch">
+                      <option value="ads">ads (trộn)</option>
+                      <option value="noads">noads (không ads)</option>
+                      <option value="ads + final">ads + final</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="topicMediaSort">Cách xếp media</label>
+                    <select class="select" id="topicMediaSort" name="topicMediaSort">
+                      <option value="hint" title="Chia đều N content + 1 ads xen (mặc định)">Tự động theo gợi ý (mặc định)</option>
+                      <option value="zdone" title="Ads trước, content sau">ads trước</option>
+                      <option value="xdone" title="Ads xen đều giữa các bài content">ads xen</option>
+                    </select>
+                    <span class="hint" id="topicMediaSortPreview">Chọn mode để xem trước cách xếp.</span>
+                  </div>
+                  <div class="field">
+                    <label for="pinMode">Pin mode</label>
+                    <select class="select" id="pinMode" name="pinMode">
+                      <option value="latest">Ghim bài mới nhất</option>
+                      <option value="link">Link bài bắt đầu</option>
+                      <option value="cursor">Con trỏ đã lưu</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="topicEnabled">Trạng thái</label>
+                    <select class="select" id="topicEnabled" name="topicEnabled">
+                      <option value="active">Bật</option>
+                      <option value="paused">Tạm tắt</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="topic-form-grid">
+                  <div class="field">
+                    <label>Token bot (tùy chọn)</label>
+                    <div class="destination-stack" id="topicBotTokenStack">
+                      <div class="destination-row">
+                        <input class="input" name="topicBotTokens" type="password" placeholder="123456:ABC...">
+                        <button class="btn-icon" type="button" data-remove-destination title="Xóa token">×</button>
+                      </div>
+                    </div>
+                    <button class="btn btn-secondary" type="button" data-add-destination="topicBotTokenStack" data-name="topicBotTokens" data-placeholder="123456:ABC..." data-type="password">+ Thêm token bot</button>
+                  </div>
+                  <div class="field">
+                    <label for="topicBotJoinChannel">Kênh bắt buộc tham gia bot</label>
+                    <input class="input" id="topicBotJoinChannel" name="topicBotJoinChannel" placeholder="@kenh_bat_buoc hoặc -100... · trống = dùng kênh global">
+                  </div>
+                </div>
+                <div class="topic-form-actions">
+                  <button class="btn btn-success" type="submit"><i data-lucide="save" class="icon"></i>Lưu mapping</button>
+                  <button class="btn btn-ghost" type="button" id="topicFormCancelBtn">Hủy</button>
+                </div>
+              </form>
+              <div class="panel-toolbar">
+                <input class="input" type="search" id="mappingSearch" placeholder="Tìm theo tên mapping / nguồn / đích...">
+                <div class="mapping-search-meta" id="mappingSearchMeta"></div>
+              </div>
+              <div class="mapping-filter-chips" id="mappingFilterBar"></div>
+              <div class="table" id="topicMapList"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="alltask">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Ads cuối phiên</h2>
+              <p>Chọn nguồn ads, kênh đích và chạy cuối phiên.</p>
+            </div>
+            <button class="btn btn-success" type="button" data-action="run_all_task"><i data-lucide="play" class="icon"></i>Chạy ads cuối</button>
+          </div>
+          <div class="grid">
+            <div class="panel span-5">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Nguồn ads cuối</h3>
+                  <span>Start link, kênh ads đích và thứ tự chạy.</span>
+                </div>
+              </div>
+              <form class="card form" id="allForm">
+                <div class="switch-line">
+                  <strong>Bật ads cuối</strong>
+                  <label class="toggle"><input type="checkbox" id="allEnabled" checked><span class="slider"></span></label>
+                </div>
+                <div class="run-note">
+                  <strong>Kết thúc task</strong>
+                  <span>Up xong là hoàn tất task.</span>
+                </div>
+                <div class="field">
+                  <label for="allSourceLink">Nguồn ads cuối</label>
+                  <input class="input" id="allSourceLink" placeholder="Kênh, nhóm, topic, link bài đơn hoặc msg ID" value="https://t.me/c/1234567890/5/678">
+                  <span class="hint" id="allParseHint">chat -1001234567890 · topic 5 · msg 678</span>
+                </div>
+                <div class="field">
+                  <label>Cách lấy nguồn</label>
+                  <div class="mode-tags" id="allSourceModeGroup">
+                    <label class="mode-tag">
+                      <input type="radio" name="allSourceMode" value="all" checked>
+                      <span>Lấy toàn bộ nguồn</span>
+                    </label>
+                    <label class="mode-tag">
+                      <input type="radio" name="allSourceMode" value="single">
+                      <span>Chỉ bài được nhập</span>
+                    </label>
+                  </div>
+                  <span class="hint" id="allSourceModeHint">Kênh/nhóm/topic sẽ lấy toàn bộ bài trong nguồn đó để làm pool ads cuối.</span>
+                </div>
+                <div class="field">
+                  <div class="field-head">
+                    <label>Kênh ads đích</label>
+                    <div class="toolbar">
+                      <button class="btn btn-secondary" type="button" id="allSelectAllChannelsBtn"><i data-lucide="check-check" class="icon" aria-hidden="true"></i>Chọn tất cả</button>
+                      <button class="btn btn-secondary" type="button" id="allClearChannelsBtn"><i data-lucide="eraser" class="icon" aria-hidden="true"></i>Bỏ chọn</button>
+                    </div>
+                  </div>
+                  <div class="channel-picker auto-grow" id="allChannelPicker"></div>
+                  <span class="hint" id="allChannelSelectHint">Pool ads cuối phiên; không ads nằm ở tab Up bài.</span>
+                </div>
+                <button class="btn btn-primary" type="submit"><i data-lucide="save" class="icon"></i>Lưu ads cuối</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="botops">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Vận hành bot</h2>
+              <p>Toàn bộ lệnh bot chuyển sang nút bấm: share link, xem lại bài và file to link.</p>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="panel span-12 subpage-panel active" id="botops-users" data-subpage-group="botops" data-subpage="botops-users">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>User của bot</h3>
+                  <span>Thống kê ai đang dùng bot, ID, username nếu có và ngôn ngữ user.</span>
+                </div>
+                <div class="field">
+                  <label for="botUserFilter">Xem user</label>
+                  <select class="select" id="botUserFilter">
+                    <option value="all">Tất cả bot</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="botUserSearch">Tìm user</label>
+                  <input class="select" type="search" id="botUserSearch" placeholder="ID, @username hoặc tên bot..." autocomplete="off" />
+                </div>
+                <div class="field">
+                  <button class="btn btn-primary btn-mini" type="button" id="botUserExportBtn" title="Xuất danh sách user cá nhân (username + ID) ra TXT">
+                    <i data-lucide="download" class="icon"></i>
+                    Xuất TXT
+                  </button>
+                </div>
+              </div>
+              <div class="grid user-stat-grid">
+                <article class="stat span-3">
+                  <div class="stat-head"><span>Tổng user</span><span class="stat-icon">US</span></div>
+                  <strong id="botUserTotal">0</strong>
+                  <small>Đang theo dõi</small>
+                </article>
+                <article class="stat span-3">
+                  <div class="stat-head"><span>Telegram Premium</span><span class="stat-icon">PR</span></div>
+                  <strong id="botUserPremium">0</strong>
+                  <small>User đang dùng acc Premium</small>
+                </article>
+                <article class="stat span-3">
+                  <div class="stat-head"><span>Ngôn ngữ</span><span class="stat-icon">LG</span></div>
+                  <strong id="botUserLangs">0</strong>
+                  <small>Số language code</small>
+                </article>
+                <article class="stat span-3">
+                  <div class="stat-head"><span>Bot đang lọc</span><span class="stat-icon">BT</span></div>
+                  <strong id="botUserScope">Tất cả</strong>
+                  <small>Mặc định xem tất cả</small>
+                </article>
+              </div>
+              <div class="table" id="botUserList"></div>
+            </div>
+
+            <div class="panel span-6 subpage-panel" id="botops-modules" data-subpage-group="botops" data-subpage="botops-modules">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Cấu hình bot</h3>
+                  <span>Bật module nào module đó chạy; mỗi module có tuỳ chọn trộn ads, tự xoá sau N phút và caption thông báo riêng. Caption hỗ trợ placeholder <code>{time}</code> = số phút hết hạn.</span>
+                </div>
+                <button class="btn btn-primary" type="button" data-action="save_bot_modules"><i data-lucide="save" class="icon"></i>Lưu cấu hình bot</button>
+              </div>
+              <div class="grid" style="grid-template-columns: 1fr; gap: var(--gap-md);">
+                <article class="card form-stack" data-bot-module-card="archive">
+                  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:var(--gap-sm);flex-wrap:wrap;">
+                    <div class="panel-title">
+                      <h3><i data-lucide="archive" class="icon"></i> Xem lại bài cũ</h3>
+                      <span>Trả lại bài theo nguồn mapping khi user bấm "Xem bài hôm nay" hoặc "/archiver".</span>
+                    </div>
+                    <label class="toggle" title="Bật/tắt module Xem lại bài cũ">
+                      <input type="checkbox" id="botCfg_archiveEnabled" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gap-sm);">
+                    <div class="field">
+                      <label class="check">
+                        <input type="checkbox" id="botCfg_archiveAds" />
+                        <span>Trộn ads</span>
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label class="check">
+                        <input type="checkbox" id="botCfg_archiveAutoDelete" />
+                        <span>Tự động xoá sau</span>
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label for="botCfg_archiveAutoDeleteMinutes">Số phút xoá</label>
+                      <input class="select" type="number" min="1" max="1440" id="botCfg_archiveAutoDeleteMinutes" />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="botCfg_archiveCaption">Caption thông báo (sau khi gửi nội dung xong)</label>
+                    <textarea class="input" id="botCfg_archiveCaption" rows="2" placeholder="Nội dung sẽ hết hạn sau {time}"></textarea>
+                  </div>
+                </article>
+
+                <article class="card form-stack" data-bot-module-card="fileToLink">
+                  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:var(--gap-sm);flex-wrap:wrap;">
+                    <div class="panel-title">
+                      <h3><i data-lucide="link" class="icon"></i> File to link</h3>
+                      <span>Gom media user gửi thành 1 album, trả về 1 link tạm kèm mã xem.</span>
+                    </div>
+                    <label class="toggle" title="Bật/tắt module File to link">
+                      <input type="checkbox" id="botCfg_fileToLinkEnabled" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gap-sm);">
+                    <div class="field">
+                      <label class="check">
+                        <input type="checkbox" id="botCfg_fileToLinkAds" />
+                        <span>Trộn ads</span>
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label class="check">
+                        <input type="checkbox" id="botCfg_fileToLinkAutoDelete" />
+                        <span>Tự động xoá sau</span>
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label for="botCfg_fileToLinkAutoDeleteMinutes">Số phút xoá</label>
+                      <input class="select" type="number" min="1" max="1440" id="botCfg_fileToLinkAutoDeleteMinutes" />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="botCfg_fileToLinkCaption">Caption thông báo (sau khi gửi nội dung xong)</label>
+                    <textarea class="input" id="botCfg_fileToLinkCaption" rows="2" placeholder="Nội dung sẽ hết hạn sau {time}"></textarea>
+                  </div>
+                </article>
+
+                <article class="card form-stack" data-bot-module-card="broadcast">
+                  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:var(--gap-sm);flex-wrap:wrap;">
+                    <div class="panel-title">
+                      <h3><i data-lucide="megaphone" class="icon"></i> Broadcast</h3>
+                      <span>Admin stage media/text → bot gửi 1 lần đến user. Tự xoá sau N phút nếu có bật.</span>
+                    </div>
+                    <label class="toggle" title="Bật/tắt module Broadcast">
+                      <input type="checkbox" id="botCfg_broadcastEnabled" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gap-sm);">
+                    <div class="field">
+                      <label class="check">
+                        <input type="checkbox" id="botCfg_broadcastAds" />
+                        <span>Trộn ads</span>
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label class="check">
+                        <input type="checkbox" id="botCfg_broadcastAutoDelete" />
+                        <span>Tự động xoá sau</span>
+                      </label>
+                    </div>
+                    <div class="field">
+                      <label for="botCfg_broadcastAutoDeleteMinutes">Số phút xoá</label>
+                      <input class="select" type="number" min="1" max="1440" id="botCfg_broadcastAutoDeleteMinutes" />
+                    </div>
+                  </div>
+                  <div class="field">
+                    <label for="botCfg_broadcastCaption">Caption thông báo (sau khi gửi nội dung xong)</label>
+                    <textarea class="input" id="botCfg_broadcastCaption" rows="2" placeholder="Nội dung sẽ hết hạn sau {time}"></textarea>
+                  </div>
+                </article>
+
+                <article class="card form-stack" data-bot-module-card="selfDelete">
+                  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:var(--gap-sm);flex-wrap:wrap;">
+                    <div class="panel-title">
+                      <h3><i data-lucide="timer-off" class="icon"></i> Tự xoá nội dung</h3>
+                      <span>Cần bật cả module Self Delete và cấu hình bên dưới để bot gắn lịch xoá cho reply, share link hoặc broadcast.</span>
+                    </div>
+                    <label class="toggle" title="Bật/tắt cấu hình tự xoá">
+                      <input type="checkbox" id="botSelfDeleteEnabled" />
+                      <span class="slider"></span>
+                    </label>
+                  </div>
+                  <div class="grid" style="grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--gap-sm);">
+                    <div class="field">
+                      <label for="botSelfDeleteMinutes">Xoá sau phút</label>
+                      <input class="select" type="number" min="1" max="1440" id="botSelfDeleteMinutes" />
+                    </div>
+                    <div class="field">
+                      <label for="botSelfDeleteWarnMinutes">Cảnh báo trước phút</label>
+                      <input class="select" type="number" min="0" max="1440" id="botSelfDeleteWarnMinutes" />
+                    </div>
+                    <div class="field">
+                      <label>Phạm vi áp dụng</label>
+                      <label class="check"><input type="checkbox" id="botSelfDeleteScope_bot_reply" /> <span>Bot trả lời</span></label>
+                      <label class="check"><input type="checkbox" id="botSelfDeleteScope_share_link" /> <span>Share link</span></label>
+                      <label class="check"><input type="checkbox" id="botSelfDeleteScope_broadcast" /> <span>Broadcast</span></label>
+                    </div>
+                  </div>
+                  <div class="toolbar" style="margin-top: var(--gap-sm);">
+                    <button class="btn btn-primary" type="button" data-action="save_bot_self_delete"><i data-lucide="save" class="icon"></i>Lưu tự xoá</button>
+                    <button class="btn btn-secondary" type="button" data-action="simulate_self_delete">Giả lập bot gửi tin</button>
+                    <button class="btn btn-secondary" type="button" data-action="sweep_self_delete">Quét tin hết hạn</button>
+                    <span class="hint" id="botSelfDeleteConfigHint"></span>
+                  </div>
+                  <div class="toolbar" style="margin-top: var(--gap-sm);">
+                    <span class="hint" id="botSelfDeleteStatusHint"></span>
+                  </div>
+                  <div class="table" id="botSelfDeleteList"></div>
+                </article>
+              </div>
+              <div class="toolbar" style="margin-top: var(--gap-md);">
+                <span class="hint" id="botCfgHint"></span>
+              </div>
+            </div>
+
+            <div class="panel span-12 subpage-panel" id="botops-archive" data-subpage-group="botops" data-subpage="botops-archive">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Kho bài đã up</h3>
+                  <span>Lưu metadata nhẹ theo ngày và theo nguồn mapping; khi xem lại mới trộn ads nếu module ads replay đang bật.</span>
+                </div>
+                <div class="row" style="gap: var(--gap-sm);">
+                  <button class="btn btn-secondary" type="button" id="botArchiveRefresh"><i data-lucide="refresh-ccw" class="icon"></i>Làm mới</button>
+                </div>
+              </div>
+              <div class="card form-stack" style="margin-bottom: var(--gap-md);">
+                <div class="grid" style="grid-template-columns: minmax(0, 1fr) 180px 180px 140px; gap: var(--gap-sm);">
+                  <div class="field">
+                    <label for="botArchiveSearch">Tìm theo ngày hoặc tên nguồn</label>
+                    <input class="input" type="search" id="botArchiveSearch" placeholder="VD: 2026-07-03, Vitamin, Keto, Whey..." autocomplete="off" />
+                  </div>
+                  <div class="field">
+                    <label for="botArchiveDateFrom">Từ ngày</label>
+                    <input class="select" type="date" id="botArchiveDateFrom" />
+                  </div>
+                  <div class="field">
+                    <label for="botArchiveDateTo">Đến ngày</label>
+                    <input class="select" type="date" id="botArchiveDateTo" />
+                  </div>
+                  <div class="field">
+                    <label for="botArchiveBranchFilter">Loại</label>
+                    <select class="select" id="botArchiveBranchFilter">
+                      <option value="">Tất cả</option>
+                      <option value="ads">Có ads</option>
+                      <option value="noads">Không ads</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="toolbar">
+                  <span class="hint" id="botArchiveSearchHint"></span>
+                </div>
+              </div>
+              <div class="table" id="botArchiveList"></div>
+            </div>
+
+            <div class="panel span-12 subpage-panel" id="botops-filelink" data-subpage-group="botops" data-subpage="botops-filelink">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>File to link</h3>
+                  <span>User gửi media cho bot → bot gom cả album thành 1 link tạm. Hết hạn/rate-limit/auto-delete đã cấu hình chung ở <strong>Cấu hình bot</strong>; panel này chỉ để thao tác tạo/mở link.</span>
+                </div>
+              </div>
+              <div class="grid">
+                <div class="card form-stack span-12">
+                  <div class="panel-title">
+                    <h3>Tạo link</h3>
+                    <span>Bấm tạo link. Bot sẽ gom album của user hiện tại thành 1 link tạm.</span>
+                  </div>
+                  <div class="field">
+                    <label class="check">
+                      <input type="checkbox" id="botFileLinkCaptionToggle" />
+                      <span>Chèn link caption · bật lên thì bot tự gắn link bên dưới vào caption khi tạo link (mặc định vẫn xoá caption gốc của user)</span>
+                    </label>
+                  </div>
+                  <div class="field">
+                    <label for="botFileLinkCaptionText">Link chèn vào caption</label>
+                    <textarea class="input" id="botFileLinkCaptionText" rows="2" placeholder="https://t.me/c/1234567890/42"></textarea>
+                    <span class="hint">Dán link user đã copy (VD: t.me/c/...) vào đây. Bot sẽ tự gắn nguyên văn vào caption khi tạo link.</span>
+                  </div>
+                  <div class="toolbar">
+                    <button class="btn btn-success" type="button" data-action="create_filelink"><i data-lucide="link" class="icon"></i>Tạo file link</button>
+                    <span class="hint" id="botFileLinkCreateHint"></span>
+                  </div>
+                </div>
+                <div class="card form-stack span-12">
+                  <div class="panel-title">
+                    <h3>Link đã share</h3>
+                    <span>Xem trên trang riêng <strong>Kho link share</strong> để tìm kiếm theo tên user, lọc trạng thái, xem tổng số link. Trên bảng dưới chỉ hiện 5 link mới nhất.</span>
+                  </div>
+                  <div class="toolbar" style="margin-bottom: var(--gap-sm);">
+                    <button class="btn btn-secondary" type="button" data-subpage-nav="botops" data-subpage-target="botops-filelink-shares"><i data-lucide="arrow-right" class="icon"></i>Mở kho link share</button>
+                  </div>
+                  <div class="table" id="botFileLinkList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel span-12 subpage-panel" id="botops-filelink-shares" data-subpage-group="botops" data-subpage="botops-filelink-shares">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Kho link share</h3>
+                  <span>Mọi link tạo từ File to link. Tìm theo tên user, lọc trạng thái, sửa owner hoặc xoá. Khi hết hạn link chuyển "expired".</span>
+                </div>
+                <div class="row" style="gap: var(--gap-sm);">
+                  <button class="btn btn-secondary" type="button" data-subpage-nav="botops" data-subpage-target="botops-filelink"><i data-lucide="arrow-left" class="icon"></i>Quay lại File to link</button>
+                </div>
+              </div>
+              <div class="card form-stack" style="margin-bottom: var(--gap-md);">
+                <div class="grid" style="grid-template-columns: minmax(0, 1fr) 160px 140px 140px; gap: var(--gap-sm);">
+                  <div class="field">
+                    <label for="botFileLinkSearch">Tìm theo tên user / token</label>
+                    <input class="input" type="search" id="botFileLinkSearch" placeholder="VD: @minhvip, fl_a8d3e0, @sale_admin..." autocomplete="off" />
+                  </div>
+                  <div class="field">
+                    <label for="botFileLinkStatusFilter">Trạng thái</label>
+                    <select class="select" id="botFileLinkStatusFilter">
+                      <option value="">Tất cả</option>
+                      <option value="active">active</option>
+                      <option value="expired">expired</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="botFileLinkSort">Sắp xếp</label>
+                    <select class="select" id="botFileLinkSort">
+                      <option value="newest">Mới nhất</option>
+                      <option value="oldest">Cũ nhất</option>
+                      <option value="most_views">Mở nhiều</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>&nbsp;</label>
+                    <button class="btn btn-secondary" type="button" id="botFileLinkRefresh"><i data-lucide="refresh-ccw" class="icon"></i>Làm mới</button>
+                  </div>
+                </div>
+                <div class="toolbar">
+                  <span class="hint" id="botFileLinkSearchHint"></span>
+                </div>
+              </div>
+              <div class="table" id="botFileLinkListFull"></div>
+              <div class="user-summary card form-stack" id="botFileLinkUserSummary" style="margin-top: var(--gap-md);"></div>
+            </div>
+
+            <div class="panel span-12 subpage-panel" id="botops-viewcodes" data-subpage-group="botops" data-subpage="botops-viewcodes">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Mã xem</h3>
+                  <span>Phương pháp dự phòng toàn server: file to link, broadcast, xem bài, xem bài cũ — tất cả đều có thể sinh mã xem. Cấu hình <strong>theo từng loại nội dung</strong>: prefix, độ dài mã, hạn, auto-delete và caption riêng cho mỗi loại.</span>
+                </div>
+              </div>
+              <div class="card-collapse" id="viewCodesConfigCard" data-collapse-id="vc_config" data-collapsed="true">
+                <div class="card-collapse-head" data-collapse-stop="false">
+                  <div class="item-main">
+                    <div class="mark purple">VC</div>
+                    <div class="item-text">
+                      <strong>Cấu hình mã xem</strong>
+                      <span>Chọn loại nội dung rồi chỉnh <em>prefix</em>, <em>độ dài suffix</em>, <em>hạn</em>, <em>auto-delete</em>, <em>caption</em>. Loại chưa cấu hình riêng dùng chung <em>Mặc định</em>.</span>
+                    </div>
+                  </div>
+                  <span class="hint" id="viewCodesConfigHint"></span>
+                  <button type="button" class="card-collapse-toggle" aria-label="Bung / thu gọn"><i data-lucide="chevron-down" class="icon"></i></button>
+                </div>
+                <div class="card-collapse-body" data-collapse-stop="true">
+                  <div class="field" style="margin-bottom: var(--gap-sm);">
+                    <label for="viewCodesType">Loại nội dung</label>
+                    <select class="input" id="viewCodesType">
+                      <option value="default">Mặc định (fallback mọi loại)</option>
+                      <option value="today">Xem bài hôm nay</option>
+                      <option value="archive">Xem bài cũ</option>
+                      <option value="file_link">File to link</option>
+                      <option value="broadcast">Broadcast</option>
+                    </select>
+                  </div>
+                  <div class="grid" style="grid-template-columns: minmax(0, 1fr) 140px 140px; gap: var(--gap-sm);">
+                    <div class="field">
+                      <label for="viewCodesPrefix">Prefix mã</label>
+                      <input class="input" id="viewCodesPrefix" maxlength="16" placeholder="vnkong" />
+                    </div>
+                    <div class="field">
+                      <label for="viewCodesSuffixMin">Độ dài suffix (min)</label>
+                      <input class="input" id="viewCodesSuffixMin" type="number" min="3" max="16" value="4" />
+                    </div>
+                    <div class="field">
+                      <label for="viewCodesSuffixMax">Độ dài suffix (max)</label>
+                      <input class="input" id="viewCodesSuffixMax" type="number" min="3" max="16" value="8" />
+                    </div>
+                  </div>
+                  <div class="grid" style="grid-template-columns: 160px 160px; gap: var(--gap-sm); margin-top: var(--gap-sm);">
+                    <div class="field">
+                      <label for="viewCodesExpiry">Hạn (phút · 0 = vô hạn)</label>
+                      <input class="input" id="viewCodesExpiry" type="number" min="0" value="0" />
+                    </div>
+                    <div class="field">
+                      <label for="viewCodesDeleteAfter">Auto-delete sau (phút)</label>
+                      <input class="input" id="viewCodesDeleteAfter" type="number" min="0" value="0" />
+                    </div>
+                  </div>
+                  <div class="field" style="margin-top: var(--gap-sm);">
+                    <label class="check"><input type="checkbox" id="viewCodesAutoDelete" /> Tự xoá nội dung sau khi xem</label>
+                  </div>
+                  <div class="field" style="margin-top: var(--gap-sm);">
+                    <label for="viewCodesCaption">Caption kèm mã (tuỳ chọn)</label>
+                    <input class="input" id="viewCodesCaption" maxlength="256" placeholder="Ví dụ: Nội dung sẽ hết hạn sau ít phút" />
+                  </div>
+                  <div class="toolbar">
+                    <button class="btn btn-primary" type="button" data-action="save_viewcodes_config"><i data-lucide="save" class="icon"></i>Lưu cấu hình</button>
+                    <span class="hint">Áp dụng cho mã mới của loại đang chọn.</span>
+                  </div>
+                </div>
+              </div>
+              <div class="grid">
+                <div class="card form-stack span-12" style="margin-top: var(--gap-md);">
+                  <div class="panel-title">
+                    <h3>Danh sách mã đang hiệu lực</h3>
+                    <span>Mọi mã xem còn <em>active</em> trên toàn server. Bấm Xoá để thu hồi thủ công; mã <em>expired/deleted</em> được lọc ra khỏi danh sách này.</span>
+                  </div>
+                  <div class="toolbar" style="margin-bottom: var(--gap-sm);">
+                    <button class="btn btn-secondary" type="button" id="viewCodesRefresh"><i data-lucide="refresh-ccw" class="icon"></i>Làm mới</button>
+                    <span class="hint" id="viewCodesListHint"></span>
+                  </div>
+                  <div class="table" id="viewCodesList"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel span-12 subpage-panel" id="botops-antiflood" data-subpage-group="botops" data-subpage="botops-antiflood">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Anti-flood center (Phase 3)</h3>
+                  <span>Mô phỏng 3 chiến lược gửi bài, so sánh flood và xem checklist chuẩn Telethon/Pyrogram/Bot API.</span>
+                </div>
+                <div class="panel-actions">
+                  <button class="btn btn-success" type="button" id="antifloodStartBtn"><i data-lucide="play" class="icon"></i>Chạy mô phỏng</button>
+                  <button class="btn btn-danger" type="button" id="antifloodCancelBtn"><i data-lucide="square" class="icon"></i>Dừng</button>
+                </div>
+              </div>
+              <div class="form-grid-3" style="margin-bottom:14px">
+                <div class="form-row">
+                  <label>Chiến lược gửi</label>
+                  <select class="select" id="antifloodStrategy">
+                    <option value="sequential">Sequential (gửi từng cái 1)</option>
+                    <option value="batch">Batch + delay (gom nhóm + nghỉ)</option>
+                    <option value="queue" selected>Queue + semaphore (worker pool)</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label>Số bài mô phỏng</label>
+                  <input class="input" type="number" min="5" max="200" value="40" id="antifloodItems">
+                </div>
+                <div class="form-row">
+                  <label>Concurrency (queue)</label>
+                  <input class="input" type="number" min="1" max="10" value="3" id="antifloodConcurrency">
+                </div>
+                <div class="form-row">
+                  <label>Batch size (batch)</label>
+                  <input class="input" type="number" min="2" max="20" value="6" id="antifloodBatchSize">
+                </div>
+                <div class="form-row">
+                  <label>Delay giữa item (ms)</label>
+                  <input class="input" type="number" min="0" max="5000" value="80" id="antifloodInterItem">
+                </div>
+                <div class="form-row">
+                  <label>Delay giữa batch (ms)</label>
+                  <input class="input" type="number" min="0" max="15000" value="1500" id="antifloodInterBatch">
+                </div>
+              </div>
+
+              <div class="card" style="margin-bottom:14px">
+                <div class="antiflood-stats" id="antifloodStats">
+                  <div class="antiflood-stat"><span class="antiflood-stat-label">Sent</span><strong id="antifloodSent">0</strong></div>
+                  <div class="antiflood-stat"><span class="antiflood-stat-label">Failed</span><strong id="antifloodFailed">0</strong></div>
+                  <div class="antiflood-stat"><span class="antiflood-stat-label">Rate-limited</span><strong id="antifloodRate">0</strong></div>
+                  <div class="antiflood-stat"><span class="antiflood-stat-label">Tổng chờ</span><strong id="antifloodWait">0s</strong></div>
+                  <div class="antiflood-stat"><span class="antiflood-stat-label">Đã xử lý</span><strong id="antifloodDone">0/0</strong></div>
+                </div>
+              </div>
+
+              <div class="card" style="margin-bottom:14px">
+                <h4 style="margin:0 0 8px">Checklist chống flood (chuẩn Telethon / Pyrogram / Bot API)</h4>
+                <ul class="antiflood-checklist" id="antifloodChecklist">
+                  <li><strong>flood_sleep_threshold = 86400</strong> · Telethon auto-sleep thay vì raise. <a href="https://docs.telethon.dev/en/stable/modules/client.html" target="_blank" rel="noopener">Telethon docs</a></li>
+                  <li><strong>sleep_threshold ≥ 120s</strong> · Pyrogram cho window dài để retry tự động. <a href="https://docs.pyrogram.org/" target="_blank" rel="noopener">Pyrogram docs</a></li>
+                  <li><strong>max_concurrent_transmissions ≤ 3</strong> · Không đẩy quá cao, sẽ nghẽn connection pool.</li>
+                  <li><strong>Chunk upload ≤ 20 MB</strong> · Telegram giới hạn kích thước mỗi phần qua upload.saveFilePart. <a href="https://telegramhpc.com/news/1013" target="_blank" rel="noopener">telegramhpc chunked upload</a></li>
+                  <li><strong>Idempotent retry</strong> · Server cache theo nội dung part, gửi lại không burn quota. Cùng message_id có thể retry an toàn.</li>
+                  <li><strong>Buffer +5s khi sleep</strong> · Tránh clock skew giữa client và Telegram khi retry FLOOD_WAIT_X.</li>
+                  <li><strong>Gửi theo batch</strong> · Gom 5–10 bài, nghỉ 1–2s giữa batch — giảm requests/sec xuống dưới ngưỡng.</li>
+                  <li><strong>Track lỗi flood</strong> · Ghi FLOOD_WAIT_X vào log, vẽ chart theo bot/topic để phát hiện pattern.</li>
+                </ul>
+              </div>
+
+              <div class="card">
+                <h4 style="margin:0 0 8px">Log mô phỏng</h4>
+                <div class="antiflood-log" id="antifloodLog" aria-live="polite"></div>
+              </div>
+            </div>
+
+          </div>
+        </section>
+
+        <section class="section" id="botadmin">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Admin bot</h2>
+              <p>Cấu hình forum chung để các bot ghi metadata, log hệ thống, spam và tiến độ up theo từng topic riêng.</p>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="panel span-5 subpage-panel active" id="botadmin-forum" data-subpage-group="botadmin" data-subpage="botadmin-forum">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Forum chung admin</h3>
+                  <span>Tool chạy sẽ tạo topic chung và mời bot vào; mỗi bot có một topic riêng để quản lí.</span>
+                </div>
+              </div>
+              <div class="card form">
+                <div class="field">
+                  <label for="adminForumId">Forum tổng admin</label>
+                  <input class="input" id="adminForumId" value="-100777888999" placeholder="-100... hoặc link forum">
+                </div>
+                <div class="field">
+                  <label for="adminRootTopic">Topic chung hệ thống</label>
+                  <input class="input" id="adminRootTopic" value="Bot Control Center" placeholder="Tự tạo nếu chưa có">
+                </div>
+                <div class="switch-line">
+                  <span>Tự tạo topic cho bot khi START</span>
+                  <label class="toggle"><input type="checkbox" id="adminAutoCreateTopics" checked><span class="slider"></span></label>
+                </div>
+                <div class="switch-line">
+                  <span>Mời bot vào forum chung</span>
+                  <label class="toggle"><input type="checkbox" id="adminInviteBots" checked><span class="slider"></span></label>
+                </div>
+                <button class="btn btn-primary" type="button" data-action="save_admin_forum"><i data-lucide="save" class="icon"></i>Lưu forum chung</button>
+              </div>
+            </div>
+            <div class="panel span-7 subpage-panel" id="botadmin-topics" data-subpage-group="botadmin" data-subpage="botadmin-topics">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Topic quản lí từng bot</h3>
+                  <span>Mỗi bot một topic: metadata, spam, hệ thống, bài đang up và pin link ngày mai.</span>
+                </div>
+              </div>
+              <div class="table" id="botAdminTopicList"></div>
+            </div>
+            <div class="panel span-12 subpage-panel" id="botadmin-progress" data-subpage-group="botadmin" data-subpage="botadmin-progress">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Tiến độ up từng topic</h3>
+                  <span>Bot gửi thông báo về forum admin khi đổi topic, cập nhật cursor bài hiện tại, bài kế tiếp và số bài đã up.</span>
+                </div>
+                <button class="btn btn-secondary" type="button" data-action="refresh_topic_progress"><i data-lucide="refresh-cw" class="icon"></i>Refresh tiến độ</button>
+              </div>
+              <div class="table" id="botTopicProgressList"></div>
+            </div>
+            <div class="panel span-6 subpage-panel" id="botadmin-invite" data-subpage-group="botadmin" data-subpage="botadmin-invite">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Mời bot vào forum</h3>
+                  <span>Kiểm tra quyền bot trong forum tổng, quyền tạo topic, gửi log và pin link bài ngày mai.</span>
+                </div>
+              </div>
+              <div class="table" id="botInviteList"></div>
+            </div>
+            <div class="panel span-6 subpage-panel" id="botadmin-logs" data-subpage-group="botadmin" data-subpage="botadmin-logs">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Log hệ thống & spam</h3>
+                  <span>Cảnh báo spam/click quá nhanh, lỗi copy album, hết quyền forum và trạng thái metadata.</span>
+                </div>
+              </div>
+              <div class="table" id="botAdminLogList"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="channels">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Kênh & folder</h2>
+              <p>Một registry duy nhất cho kênh đích: nhập id / link / @username / tên kênh bất kỳ đâu cũng tự đồng bộ. Chỉ alias là chỉnh được.</p>
+            </div>
+            <div class="toolbar">
+              <button class="btn btn-primary" type="button" id="addChannelBtn"><i data-lucide="plus" class="icon"></i>Thêm kênh</button>
+              <button class="btn btn-secondary" type="button" id="syncChannelMetaBtn"><i data-lucide="image" class="icon"></i>Load ảnh + tên kênh</button>
+              <button class="btn btn-secondary" type="button" data-action="sync_folders"><i data-lucide="refresh-cw" class="icon"></i>Sync folder</button>
+              <button class="btn btn-warning" type="button" data-action="check_channels"><i data-lucide="search" class="icon"></i>Check kênh chết</button>
+              <button class="btn btn-danger" type="button" id="removeDeadChannelsBtn" title="Xóa toàn bộ kênh chết khỏi registry"><i data-lucide="trash-2" class="icon"></i>Xóa kênh chết</button>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="panel span-12">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Danh sách kênh đích</h3>
+                  <span id="channelCountAds">— ads · — không ads</span>
+                </div>
+              </div>
+              <div class="table" id="channelList"></div>
+            </div>
+            <div class="panel span-12">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Kênh chết — đã được đánh dấu</h3>
+                  <span>Mỗi dòng có tuỳ chọn: Xóa khỏi pool (chỉ gỡ khỏi registry) hoặc Gỡ khỏi mapping (sửa mapping không trỏ tới kênh chết nữa).</span>
+                </div>
+              </div>
+              <div class="table" id="dieChannelList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Modal thêm kênh (Phase B3) -->
+        <div class="modal" id="addChannelModal" hidden>
+          <div class="modal__backdrop" data-modal-close></div>
+          <div class="modal__panel">
+            <div class="modal__head">
+              <h3>Thêm kênh</h3>
+              <button class="btn-icon" type="button" data-modal-close aria-label="Đóng"><i data-lucide="x" class="icon"></i></button>
+            </div>
+            <form id="addChannelForm" class="card form">
+              <p class="hint" style="margin-top:0">Kênh & folder là registry thô. Nhập link/ID/addlist — tên, ảnh sẽ tự sync từ Telegram.</p>
+              <div class="field">
+                <label for="addChannelLink">Link kênh / username</label>
+                <input class="input" id="addChannelLink" name="channelLink" placeholder="@username hoặc https://t.me/...">
+              </div>
+              <div class="field">
+                <label for="addChannelId">ID kênh</label>
+                <input class="input" id="addChannelId" name="channelId" placeholder="-100xxx hoặc 100xxx">
+              </div>
+              <div class="field">
+                <label for="addChannelAddList">Link addlist</label>
+                <input class="input" id="addChannelAddList" name="linkList" placeholder="https://t.me/addlist/...">
+              </div>
+              <p class="hint" id="addChannelHint">Cần nhập ít nhất 1 trong 3 ô.</p>
+              <div class="modal__actions">
+                <button class="btn btn-ghost" type="button" data-modal-close>Hủy</button>
+                <button class="btn btn-primary" type="submit">OK</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <section class="section" id="schedule">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Lịch auto</h2>
+              <p>Chọn thứ tự các phần vận hành trong một lượt chạy.</p>
+            </div>
+          </div>
+          <div class="grid">
+            <div class="panel span-4">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Cấu hình chung</h3>
+                  <span>Điều kiện để lịch được phép chạy.</span>
+                </div>
+              </div>
+              <div class="card form-stack">
+                <div class="switch-line">
+                  <strong>Bật lịch auto</strong>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="scheduleStartTime">Giờ chạy</label>
+                    <input class="input" type="time" id="scheduleStartTime" name="scheduleStartTime" value="08:00">
+                  </div>
+                  <div class="field">
+                    <label for="timezone">Timezone</label>
+                    <select class="select" id="timezone">
+                      <option>Asia/Ho_Chi_Minh</option>
+                      <option>Asia/Bangkok</option>
+                      <option>UTC</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="scheduleInterval">Chu kỳ lặp</label>
+                  <select class="select" id="scheduleInterval" name="scheduleInterval">
+                    <option value="once">Một lần trong ngày</option>
+                    <option value="every_6h">Mỗi 6 giờ</option>
+                    <option value="every_3h">Mỗi 3 giờ</option>
+                    <option value="every_hour">Mỗi giờ</option>
+                  </select>
+                </div>
+                <div class="switch-line">
+                  <span>Chỉ chạy khi đã START</span>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+                <div class="switch-line">
+                  <span>Dừng nếu thiếu media bắt buộc</span>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+            <div class="panel span-8">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Phân luồng chạy</h3>
+                  <span>Kéo thả để đổi bước nào chạy trước trong một lượt.</span>
+                </div>
+              </div>
+              <div class="card form-stack flow-board">
+                <div class="flow-list" id="operationFlowList" aria-label="Thứ tự vận hành trong lượt chạy"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="telegram">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Đăng nhập admin</h2>
+              <p>Tài khoản admin userbot dùng để đọc nguồn, forward bài, tạo topic forum và đồng bộ dữ liệu mapping.</p>
+            </div>
+            <button class="btn btn-primary" type="button" data-action="save_telegram"><i data-lucide="save" class="icon"></i>Lưu cấu hình hash</button>
+          </div>
+          <div class="grid">
+            <div class="panel span-7">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Đăng nhập admin (userbot)</h3>
+                  <span>Login bằng tài khoản Telegram admin, lưu session để tool tự kết nối lại khi chạy.</span>
+                </div>
+              </div>
+              <div class="card form-stack">
+                <div class="run-note" data-login-status>
+                  <strong>Trạng thái đăng nhập</strong>
+                  <span><span class="badge ready">Đã có session</span> Admin userbot sẵn sàng đọc nguồn và forward theo mapping.</span>
+                </div>
+                <!-- Khi đã đăng nhập: chỉ hiện tên Telegram + nút đăng xuất -->
+                <div class="logged-in-card" data-login-step="logged_in" hidden>
+                  <div class="logged-in-avatar"><i data-lucide="user-check" class="icon"></i></div>
+                  <div class="logged-in-info">
+                    <div class="logged-in-name" data-login-name>Đã đăng nhập</div>
+                    <div class="logged-in-meta">
+                      <span data-login-handle></span>
+                      <span data-login-phone></span>
+                      <span data-login-time></span>
+                    </div>
+                  </div>
+                  <div class="logged-in-actions">
+                    <button class="btn btn-ghost" type="button" data-action="relogin_userbot" title="Đăng nhập tài khoản khác"><i data-lucide="refresh-cw" class="icon"></i>Đổi tài khoản</button>
+                    <button class="btn btn-danger" type="button" data-action="logout_userbot"><i data-lucide="log-out" class="icon"></i>Đăng xuất</button>
+                  </div>
+                </div>
+                <!-- Bước 1: nhập SĐT và gửi mã -->
+                <div class="form-grid" data-login-step="phone">
+                  <div class="field">
+                    <label>Số điện thoại admin</label>
+                    <input class="input" placeholder="+84xxxxxxxxx" autocomplete="tel">
+                    <small class="hint">Nhập SĐT có dấu + và mã quốc gia. Telegram sẽ gửi mã OTP về app.</small>
+                  </div>
+                </div>
+                <!-- Bước 2: nhập OTP, hiện sau khi gửi mã thành công -->
+                <div class="form-grid" data-login-step="otp" hidden>
+                  <div class="field">
+                    <label>Mã OTP</label>
+                    <input class="input" placeholder="Nhập mã 5 chữ số Telegram vừa gửi" inputmode="numeric" autocomplete="one-time-code">
+                    <small class="hint" data-login-otp-hint>Mã có hiệu lực khoảng 5 phút — nhập xong bấm Xác nhận login ngay.</small>
+                  </div>
+                </div>
+                <!-- Bước 3: nhập 2FA, chỉ hiện khi tài khoản bật 2FA -->
+                <div class="form-grid" data-login-step="twofa" hidden>
+                  <div class="field">
+                    <label>Mật khẩu 2FA</label>
+                    <input class="input" type="password" placeholder="Mật khẩu Cloud Password" autocomplete="current-password">
+                    <small class="hint">Tài khoản Telegram đang bật xác minh 2 bước — nhập mật khẩu rồi bấm Xác nhận login.</small>
+                  </div>
+                </div>
+                <div class="toolbar" data-login-toolbar>
+                  <button class="btn btn-secondary" type="button" data-action="send_login_code"><i data-lucide="message-square" class="icon"></i>Gửi mã OTP</button>
+                  <button class="btn btn-success" type="button" data-action="confirm_userbot_login" data-login-action="confirm" disabled><i data-lucide="log-in" class="icon"></i>Xác nhận login</button>
+                  <button class="btn btn-danger" type="button" data-action="logout_userbot"><i data-lucide="log-out" class="icon"></i>Đăng xuất</button>
+                </div>
+                <div class="switch-line">
+                  <span>Tự kết nối lại userbot khi mở tool</span>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+                <div class="switch-line">
+                  <span>Chỉ cho admin userbot đã login thao tác dữ liệu</span>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+            <div class="panel span-5">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Cấu hình API Hash</h3>
+                  <span>API ID/API Hash từ Telegram app, dùng chung cho session admin userbot.</span>
+                </div>
+              </div>
+              <div class="card form-stack">
+                <div class="form-grid">
+                  <div class="field"><label>API ID</label><input class="input" value="123456" placeholder="123456"></div>
+                  <div class="field"><label>API Hash</label><input class="input" type="password" value="abcdef123456" placeholder="api_hash"></div>
+                </div>
+                <div class="field"><label>Đường dẫn session</label><input class="input" value="data/sessions/admin_userbot.session" placeholder="data/sessions/admin_userbot.session"></div>
+                <div class="form-grid">
+                  <div class="field"><label>Device model</label><input class="input" value="UpBain Admin"></div>
+                  <div class="field"><label>App version</label><input class="input" value="1.0"></div>
+                </div>
+                <div class="field">
+                  <label>Chat tạm khi cần stage</label>
+                  <input class="input" value="Saved Messages" placeholder="Saved Messages hoặc -100...">
+                </div>
+                <div class="run-note">
+                  <strong>Bot token tách riêng</strong>
+                  <span>Token bot, broadcast và metadata nằm ở tab Up qua bot / Vận hành bot / Admin bot để thay token không mất data.</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="import">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Backup & dữ liệu</h2>
+              <p>Import dữ liệu cũ, đặt lịch backup theo giờ hoặc backup sau khi tool chạy xong lịch up bài của ngày.</p>
+            </div>
+            <button class="btn btn-secondary" type="button" data-action="backup_now"><i data-lucide="download" class="icon"></i>Backup ngay</button>
+          </div>
+          <div class="grid">
+            <div class="panel span-5">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Import dữ liệu cũ</h3>
+                  <span>Đọc từ backup hoặc folder tool cũ giống `import_legacy.py`.</span>
+                </div>
+              </div>
+              <div class="card form-stack">
+                <div class="dropzone">
+                  <div>
+                    <strong>Kéo file/ZIP vào đây</strong>
+                    <p class="hint">Hỗ trợ `.env`, `channels.json`, `folders.json`, `topic_map.txt`, `topic_rr.json`, `*.session`, `auto_config.json`.</p>
+                  </div>
+                </div>
+                <div class="toolbar">
+                  <button class="btn btn-success" type="button" data-action="import_preview"><i data-lucide="eye" class="icon"></i>Preview import</button>
+                  <button class="btn btn-secondary" type="button" data-action="import_from_disk"><i data-lucide="folder-open" class="icon"></i>Import từ workspace</button>
+                  <button class="btn btn-secondary" type="button" data-action="resync_disk"><i data-lucide="refresh-cw" class="icon"></i>Resync disk</button>
+                </div>
+              </div>
+            </div>
+            <div class="panel span-7">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Lịch backup</h3>
+                  <span>Chọn backup theo giờ hoặc sau khi hoàn tất lịch up bài.</span>
+                </div>
+              </div>
+              <div class="card form-stack">
+                <div class="switch-line">
+                  <strong>Backup theo giờ</strong>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+                <div class="field">
+                  <label>Giờ backup</label>
+                  <input class="input" value="02:30, 14:30" placeholder="HH:MM, HH:MM">
+                </div>
+                <div class="switch-line">
+                  <strong>Backup sau lịch up bài</strong>
+                  <label class="toggle"><input type="checkbox" checked><span class="slider"></span></label>
+                </div>
+                <div class="field">
+                  <label>Chế độ backup</label>
+                  <select class="select" id="backupMode">
+                    <option value="data">Chỉ backup data</option>
+                    <option value="tool">Backup toàn bộ tool</option>
+                    <option value="both">Data + toàn bộ tool</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel span-7">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Audit log & activity (Phase 4)</h3>
+                  <span>Theo dõi mọi admin action, mở bot mới, đổi token, commit broadcast. Activity chart cập nhật mỗi giây.</span>
+                </div>
+                <div class="panel-actions">
+                  <button class="btn btn-danger" type="button" id="auditClearBtn"><i data-lucide="trash-2" class="icon"></i>Xoá log</button>
+                  <button class="btn btn-primary" type="button" id="connectBotBtn"><i data-lucide="plus" class="icon"></i>Thêm bot</button>
+                </div>
+              </div>
+              <div class="card" style="margin-bottom:14px">
+                <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:8px">
+                  <strong>Activity stream</strong>
+                  <span class="tag" id="auditCount">0 hành động</span>
+                </div>
+                <div id="auditChart" aria-label="Activity chart"></div>
+              </div>
+              <div id="auditTable" aria-live="polite"></div>
+            </div>
+
+            <div class="panel span-12">
+              <div class="panel-head">
+                <div class="panel-title">
+                  <h3>Sandbox · Replay phiên test (Phase 4.4)</h3>
+                  <span>Ghi lại toàn bộ tin nhắn demo (user + bot) để chạy lại khi cần. Tốc độ replay điều chỉnh ở dưới.</span>
+                </div>
+                <div class="panel-actions">
+                  <button class="btn btn-secondary" type="button" id="sandboxStartBtn"><i data-lucide="circle-dot" class="icon"></i>Bắt đầu ghi</button>
+                  <button class="btn btn-secondary" type="button" id="sandboxReplayBtn"><i data-lucide="play" class="icon"></i>Replay</button>
+                  <button class="btn btn-secondary" type="button" id="sandboxExportBtn"><i data-lucide="download" class="icon"></i>Export JSON</button>
+                  <button class="btn btn-danger" type="button" id="sandboxClearBtn"><i data-lucide="trash-2" class="icon"></i>Xoá session</button>
+                </div>
+              </div>
+              <div class="form-grid-3">
+                <div class="form-row">
+                  <label>Tốc độ replay (ms / message)</label>
+                  <input class="input" type="number" min="20" max="2000" id="sandboxSpeed" value="200">
+                </div>
+                <div class="form-row">
+                  <label>Số tin nhắn đã ghi</label>
+                  <input class="input" type="text" id="sandboxCount" value="0" disabled>
+                </div>
+                <div class="form-row">
+                  <label>Trạng thái</label>
+                  <input class="input" type="text" id="sandboxState" value="idle" disabled>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="logs">
+          <div class="section-head">
+            <div class="section-title">
+              <h2>Log realtime</h2>
+              <p>Luồng log từ runtime/SSE, action queue và trạng thái up bài.</p>
+            </div>
+            <button class="btn btn-danger" type="button" id="clearLogsBtn"><i data-lucide="trash-2" class="icon"></i>Clear logs</button>
+          </div>
+          <div class="panel">
+            <div class="terminal">
+              <div class="terminal-bar" aria-hidden="true">
+                <span class="terminal-dot"></span>
+                <span class="terminal-dot"></span>
+                <span class="terminal-dot"></span>
+              </div>
+              <div id="logList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VCB Control Sections removed in Phase A1 -->
+      </div>
+    </main>
+  </div
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Lucide icons -->
+  <script async src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"
+          onload="window.UpBainHydrateIcons && window.UpBainHydrateIcons()"></script>
+
+  <!-- API base: auto-detect when served from FastAPI, override via __UPBAIN_API_BASE__ -->
+  <script>
+    // When served from FastAPI at port 8000, use same-origin.
+    // Override by setting window.__UPBAIN_API_BASE__ = 'http://other-host:8000' before this script.
+    if (!window.__UPBAIN_API_BASE__) {
+      window.__UPBAIN_API_BASE__ = window.location.origin;
+    }
+  </script>
+
+  <!-- App bundle -->
+  <script src="/static/js/app.bundle.js"></script>
+
+</body>
+</html>

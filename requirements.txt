@@ -1,0 +1,22 @@
+# UpBain Control — Backend Dependencies
+
+# ── Web Framework ─────────────────────────────────────────
+fastapi>=0.111.0          # API framework
+uvicorn[standard]>=0.29.0 # ASGI server
+python-multipart>=0.0.9   # File upload support
+
+# ── Telegram ──────────────────────────────────────────────
+pyrogram>=2.0.106         # Telegram userbot client (Pyrogram v2)
+TgCrypto>=1.2.5           # Fast crypto for Pyrogram
+
+# ── Database ──────────────────────────────────────────────
+# sqlite3 — chuẩn Python, không cần cài
+
+# ── Config ────────────────────────────────────────────────
+python-dotenv>=1.0.1      # Đọc file .env
+
+# ── Optional: system stats (CPU/RAM/disk) ─────────────────
+psutil>=5.9.0             # System stats cho dashboard
+
+# ── Tiêu chuẩn Python (không cần cài) ────────────────────
+# asyncio, threading, json, uuid, zipfile, sqlite3, logging
