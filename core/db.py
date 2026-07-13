@@ -43,6 +43,106 @@ def init_db():
     conn = get_conn()
     cur = conn.cursor()
     cur.executescript("""
+        -- ─── Auth ────────────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS auth_sessions (
+            token      TEXT PRIMARY KEY,
+            created_at REAL DEFAULT (unixepoch()),
+            expires_at REAL
+        );
+
+        -- ─── Content store ───────────────────────────────────────────────────
+        -- 1 content_item = 1 nội dung thật (message IDs trong Telegram)
+        CREATE TABLE IF NOT EXISTS content_items (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            type         TEXT NOT NULL,      -- today|archive|file_link|broadcast
+            chat_id      TEXT,               -- chat_id nơi lưu message
+            msg_ids      TEXT NOT NULL,      -- JSON array msg ids
+            caption      TEXT,              -- caption gốc (không snapshot)
+            mapping_id   TEXT,              -- mapping nguồn (cho today/archive)
+            bot_alias    TEXT,              -- bot đã nhận
+            created_at   REAL DEFAULT (unixepoch()),
+            expires_at   REAL,
+            max_views    INTEGER DEFAULT 0,
+            view_count   INTEGER DEFAULT 0,
+            is_active    INTEGER DEFAULT 1
+        );
+
+        -- 1 content_item có 2 tay cầm: deep-link token + mã xem
+        CREATE TABLE IF NOT EXISTS access_handles (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id      INTEGER REFERENCES content_items(id),
+            handle_type  TEXT NOT NULL,      -- token|view_code
+            handle_value TEXT UNIQUE NOT NULL,
+            expiry_mode  TEXT DEFAULT 'fixed', -- fixed|live
+            expires_at   REAL,
+            auto_delete  INTEGER DEFAULT 0,
+            created_at   REAL DEFAULT (unixepoch()),
+            last_used_at REAL,
+            use_count    INTEGER DEFAULT 0,
+            is_active    INTEGER DEFAULT 1
+        );
+        CREATE INDEX IF NOT EXISTS idx_handle_value ON access_handles(handle_value);
+
+        -- Mapping V2 columns added via migration below
+
+        -- ─── Flood engine ────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS flood_history (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            bot_alias  TEXT,
+            wait_secs  REAL NOT NULL,
+            operation  TEXT,
+            created_at REAL DEFAULT (unixepoch())
+        );
+
+        CREATE TABLE IF NOT EXISTS flood_profile (
+            bot_alias    TEXT PRIMARY KEY,
+            base_delay   REAL DEFAULT 1.5,
+            last_flood   REAL,
+            flood_count  INTEGER DEFAULT 0,
+            clean_streak INTEGER DEFAULT 0,
+            updated_at   REAL DEFAULT (unixepoch())
+        );
+
+        -- ─── Schedule jobs ────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS schedule_jobs (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            enabled         INTEGER DEFAULT 1,
+            start_time      TEXT DEFAULT '08:00',
+            timezone        TEXT DEFAULT 'Asia/Ho_Chi_Minh',
+            interval_type   TEXT DEFAULT 'once',
+            last_fired_slot TEXT,
+            last_fired_at   REAL,
+            next_run_at     REAL,
+            created_at      REAL DEFAULT (unixepoch()),
+            updated_at      REAL DEFAULT (unixepoch())
+        );
+        INSERT OR IGNORE INTO schedule_jobs (id) VALUES (1);
+
+        -- ─── Inventory ───────────────────────────────────────────────────────
+        CREATE TABLE IF NOT EXISTS inventory (
+            mapping_id        TEXT PRIMARY KEY,
+            remaining_posts   INTEGER DEFAULT 0,
+            remaining_media   INTEGER DEFAULT 0,
+            last_batch_posts  INTEGER DEFAULT 0,
+            last_batch_media  INTEGER DEFAULT 0,
+            updated_at        REAL DEFAULT (unixepoch())
+        );
+
+        -- ─── View codes per-function config ──────────────────────────────────
+        -- Thay thế view_codes_cfg shared → keyed by function_type
+        CREATE TABLE IF NOT EXISTS vcode_config (
+            function_type    TEXT PRIMARY KEY,  -- today|archive|file_link|broadcast
+            prefix           TEXT DEFAULT 'vnkong',
+            suffix_min       INTEGER DEFAULT 4,
+            suffix_max       INTEGER DEFAULT 8,
+            expiry_minutes   INTEGER DEFAULT 0,
+            auto_delete      INTEGER DEFAULT 0,
+            delete_after_min INTEGER DEFAULT 0,
+            caption_template TEXT DEFAULT '',
+            expiry_mode      TEXT DEFAULT 'fixed',
+            updated_at       REAL DEFAULT (unixepoch())
+        );
+
         CREATE TABLE IF NOT EXISTS channels (
             id           TEXT PRIMARY KEY,
             chat_id      TEXT,
@@ -249,6 +349,29 @@ def init_db():
         cur.execute(
             "INSERT OR IGNORE INTO view_codes_cfg (type) VALUES (?)", (vtype,)
         )
+
+    # Default vcode_config per-function
+    for vtype in ("today", "archive", "file_link", "broadcast"):
+        cur.execute(
+            "INSERT OR IGNORE INTO vcode_config (function_type) VALUES (?)", (vtype,)
+        )
+
+    # ── Mapping V2 migrations (ADD COLUMN if not exists) ──────────────────────
+    mapping_cols = [r[1] for r in cur.execute("PRAGMA table_info(mappings)").fetchall()]
+    for col, ddl in [
+        ("topic_id",          "ALTER TABLE mappings ADD COLUMN topic_id TEXT"),
+        ("destinations_json", "ALTER TABLE mappings ADD COLUMN destinations_json TEXT DEFAULT '[]'"),
+        ("ads_mode",          "ALTER TABLE mappings ADD COLUMN ads_mode TEXT DEFAULT 'ads'"),
+        ("cursor_msg_id",     "ALTER TABLE mappings ADD COLUMN cursor_msg_id INTEGER DEFAULT 0"),
+        ("rr_index",          "ALTER TABLE mappings ADD COLUMN rr_index INTEGER DEFAULT 0"),
+        ("order_index",       "ALTER TABLE mappings ADD COLUMN order_index INTEGER DEFAULT 0"),
+        ("final_post_json",   "ALTER TABLE mappings ADD COLUMN final_post_json TEXT"),
+    ]:
+        if col not in mapping_cols:
+            try:
+                cur.execute(ddl)
+            except Exception:
+                pass
 
     conn.commit()
     conn.close()

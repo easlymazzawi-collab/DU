@@ -240,41 +240,91 @@ def _record_user(user):
         pass
 
 
-async def _force_join_check(update, context) -> bool:
-    """True = được phép dùng. False = gửi yêu cầu join + chặn."""
-    from core.db import bot_config_get
-    cfg = (bot_config_get("_all_") or {}).get("cfg") or {}
-    channel = cfg.get("force_join_channel") or os.getenv("FORCE_JOIN_CHANNEL", "")
-    if not channel:
-        return True
+async def _force_join_check(update, context, mapping: dict | None = None) -> bool:
+    """
+    FAIL-CLOSED: nếu không check được → CHẶN + cảnh báo admin.
+    mapping=None → dùng global force_join_channel.
+    """
+    from core.mapping_engine import get_join_channel_for_mapping
+    from core.state import add_log
 
     user = update.effective_user
     if _is_admin(user.id):
         return True
 
+    # Lấy kênh force-join (per-mapping hoặc global)
+    if mapping is not None:
+        channel = get_join_channel_for_mapping(mapping)
+    else:
+        from core.db import bot_config_get
+        cfg     = (bot_config_get("_all_") or {}).get("cfg") or {}
+        channel = cfg.get("force_join_channel") or os.getenv("FORCE_JOIN_CHANNEL", "")
+
+    if not channel:
+        return True  # force-join không bật
+
+    # Cache membership: {user_id: (ok, expires_at)}
+    cached = _join_cache.get(user.id)
+    if cached:
+        ok, exp = cached
+        if time.time() < exp:
+            if not ok:
+                _send_join_prompt(update, context, channel, user)
+            return ok
+
     try:
         member = await context.bot.get_chat_member(channel, user.id)
-        if any(s in str(member.status).lower() for s in ["member", "admin", "owner", "creator"]):
-            return True
-    except Exception:
-        return True  # fail-open
+        is_member = any(s in str(member.status).lower()
+                        for s in ["member", "admin", "owner", "creator"])
+        ttl = 300 if is_member else 60
+        _join_cache[user.id] = (is_member, time.time() + ttl)
 
+        if not is_member:
+            await _send_join_prompt_async(update, context, channel)
+        return is_member
+
+    except Exception as e:
+        # FAIL-CLOSED: không check được → CHẶN
+        err_msg = str(e)
+        add_log("ERROR",
+                f"⚠️ FORCE-JOIN: không check được kênh '{channel}': {err_msg}. "
+                "CẤU HÌNH SAI? Bot phải là admin trong kênh này.", "bot")
+        # Cảnh báo admin qua SSE
+        from core.state import add_log
+        add_log("WARN",
+                f"FORCE-JOIN FAIL-CLOSED: user {user.id} bị chặn vì không check được kênh '{channel}'",
+                "bot")
+        msg = update.message or (update.callback_query.message if update.callback_query else None)
+        if msg:
+            await msg.reply_text(
+                "⚙️ Hệ thống đang bảo trì. Vui lòng thử lại sau ít phút.",
+            )
+        return False
+
+
+# Join cache: {user_id: (is_member, expires_at)}
+_join_cache: dict = {}
+
+
+async def _send_join_prompt_async(update, context, channel: str):
     from telegram import InlineKeyboardButton, InlineKeyboardMarkup
     link = f"https://t.me/{channel.lstrip('@')}" if channel.startswith("@") else None
     btns = []
     if link:
         btns.append([InlineKeyboardButton("📢 Tham gia kênh", url=link)])
-    btns.append([InlineKeyboardButton("✅ Đã tham gia — kiểm tra lại", callback_data="check_join")])
-
+    btns.append([InlineKeyboardButton("✅ Đã tham gia — kiểm tra lại", callback_data=f"check_join:{channel}")])
     msg = update.message or (update.callback_query.message if update.callback_query else None)
     if msg:
         await msg.reply_text(
-            "🔒 Bạn cần tham gia kênh bắt buộc trước.\n"
+            "🔒 Bạn cần tham gia kênh để dùng bot.\n"
             "Nhấn *Tham gia kênh* rồi bấm *Kiểm tra lại*.",
             parse_mode="Markdown",
             reply_markup=InlineKeyboardMarkup(btns),
         )
-    return False
+
+
+def _send_join_prompt(update, context, channel, user):
+    pass  # sync wrapper — không dùng trong async context
 
 
 # ─── Command handlers ─────────────────────────────────────────────────────────
@@ -287,7 +337,13 @@ async def cmd_start(update, context):
 
     args = context.args
     if args:
-        await _serve_token(update, context, args[0])
+        token = args[0]
+        # Lưu pending trước khi check force-join
+        _pending_tokens[user.id] = token
+        if not await _force_join_check(update, context):
+            return  # sẽ resume khi user join
+        _pending_tokens.pop(user.id, None)
+        await _serve_token(update, context, token)
         return
 
     from core.state import add_log
@@ -421,12 +477,25 @@ async def cmd_share(update, context):
 async def handle_callback(update, context):
     q = update.callback_query
     await q.answer()
-    if q.data == "check_join":
+    data = q.data or ""
+    if data.startswith("check_join"):
+        # Xóa cache để force re-check
         user = q.from_user
+        _join_cache.pop(user.id, None)
+        channel = data.split(":", 1)[1] if ":" in data else ""
         ok = await _force_join_check(update, context)
         if ok:
-            await q.message.edit_text("✅ Đã xác nhận tham gia. Gửi /start để bắt đầu.")
-        # else: _force_join_check đã gửi lại prompt
+            # Resume: kiểm tra pending token
+            pending = _pending_tokens.pop(user.id, None)
+            if pending:
+                await _serve_token(update, context, pending)
+            else:
+                await q.message.edit_text("✅ Đã xác nhận. Gửi /start để bắt đầu.")
+        # else: prompt đã gửi lại
+
+
+# Pending token: user chưa join → join xong → resume
+_pending_tokens: dict = {}
 
 
 # ─── Media handler (file-to-link) ────────────────────────────────────────────
@@ -469,23 +538,26 @@ async def _flush_album(context, chat_id, group_id, user):
 
 
 async def _create_file_link(context, msgs: list, user):
-    import uuid
-    from core.db import file_link_create, bot_config_get
+    """
+    Tạo file link với content_store.
+    Caption: đọc LIVE từ config tại lúc serve (KHÔNG snapshot vào content_item).
+    """
+    from core.content_store import store_and_link
     from core.state import add_log
 
-    cfg        = (bot_config_get("_all_") or {}).get("cfg") or {}
-    expiry_min = int(cfg.get("fileToLinkAutoDeleteMinutes") or 60)
-    expires_at = time.time() + expiry_min * 60 if expiry_min > 0 else None
+    chat_id = msgs[0].chat_id
+    msg_ids = [m.message_id for m in msgs]
 
-    token     = f"fl_{uuid.uuid4().hex[:8]}"
-    file_refs = ",".join(filter(None, (_get_file_ref(m) for m in msgs)))
-
-    file_link_create(
-        token=token, owner_id=user.id,
-        owner_name=user.username or user.first_name or str(user.id),
-        expires_at=expires_at, bot_alias="",
-        caption_txt="", file_refs=file_refs,
+    # Lưu content_item + tạo token + view_code
+    result  = store_and_link(
+        item_type  = "file_link",
+        chat_id    = str(chat_id),
+        msg_ids    = msg_ids,
+        caption    = "",  # KHÔNG lưu caption — đọc LIVE tại lúc serve
+        bot_alias  = "",
     )
+    token    = result["token"]
+    view_code = result["view_code"]
 
     try:
         me   = await context.bot.get_me()
@@ -495,11 +567,13 @@ async def _create_file_link(context, msgs: list, user):
 
     count = len(msgs)
     label = f"{count} media" if count > 1 else "1 file"
-    expire_note = f"\n⏱ Hết hạn sau {expiry_min} phút." if expiry_min else ""
+    add_log("INFO", f"File link: @{user.username or user.id} → token={token} view_code={view_code}", "bot")
 
-    add_log("INFO", f"File link: @{user.username or user.id} → {token} ({label})", "bot")
     await msgs[-1].reply_text(
-        f"🔗 *Link {label}:*\n\n`{link}`{expire_note}",
+        f"🔗 *Link {label}:*\n\n"
+        f"Deep-link: `{link}`\n"
+        f"Mã xem: `{view_code}`\n\n"
+        f"_Gõ mã xem vào bot này để xem lại bất cứ lúc nào._",
         parse_mode="Markdown",
     )
 
@@ -515,62 +589,58 @@ def _get_file_ref(msg) -> str:
 # ─── Serve token (/start TOKEN) ───────────────────────────────────────────────
 
 async def _serve_token(update, context, token: str):
-    from core.db import file_link_list, view_code_resolve, archive_list
+    """
+    Resolve token hoặc mã xem → serve nội dung.
+    Caption đọc LIVE từ config tại thời điểm serve.
+    """
+    from core.content_store import resolve_handle
+    from core.db import bot_config_get
     from core.state import add_log
 
     user = update.effective_user
     add_log("INFO", f"serve token={token} user=@{user.username or user.id}", "bot")
 
-    # File link: fl_xxx
-    if token.startswith("fl_"):
-        links = file_link_list()
-        link  = next((l for l in links if l["token"] == token), None)
-        if not link:
-            await update.message.reply_text("❌ Link không tồn tại hoặc đã xóa.")
-            return
-        if link.get("expires_at") and time.time() > link["expires_at"]:
-            await update.message.reply_text("⏱ Link này đã hết hạn.")
-            return
-        refs = [r for r in (link.get("file_refs") or "").split(",") if r]
-        if not refs:
-            await update.message.reply_text("❌ File không còn.")
-            return
-        for ref in refs:
-            try:
-                await context.bot.send_document(update.effective_chat.id, ref)
-            except Exception:
-                try:
-                    await context.bot.send_photo(update.effective_chat.id, ref)
-                except Exception as e:
-                    await update.message.reply_text(f"❌ Không gửi được: {e}")
-        return
-
-    # Day token: day_YYYYMMDD
-    if token.startswith("day_"):
-        date_part = token[4:]
-        if len(date_part) == 8:
-            iso = f"{date_part[:4]}-{date_part[4:6]}-{date_part[6:]}"
-            entries = archive_list(date_from=iso, date_to=iso)
-            if entries:
-                e = entries[0]
-                await update.message.reply_text(
-                    f"📅 *Bài ngày {iso}*\n\n"
-                    f"Nguồn: {e.get('source','?')}\n"
-                    f"Số bài: {e.get('posts',0)}",
-                    parse_mode="Markdown",
-                )
-                return
-
-    # Generic view code
-    rec = view_code_resolve(token)
-    if rec:
+    record = resolve_handle(token)
+    if not record:
         await update.message.reply_text(
-            f"✅ Mã `{token}` hợp lệ.\nNội dung: {rec.get('content_ref','?')}",
+            f"❌ Token/mã `{token}` không hợp lệ hoặc đã hết hạn.",
             parse_mode="Markdown",
         )
         return
 
-    await update.message.reply_text(f"❌ Token `{token}` không hợp lệ hoặc đã hết hạn.")
+    msg_ids = record.get("msg_ids") or []
+    chat_id = record.get("chat_id") or ""
+    itype   = record.get("type") or ""
+
+    if not msg_ids:
+        await update.message.reply_text("❌ Nội dung không còn khả dụng.")
+        return
+
+    # Đọc LIVE caption config
+    cfg        = (bot_config_get("_all_") or {}).get("cfg") or {}
+    link_cap_on  = bool(cfg.get("fileToLinkCaptionToggle"))
+    link_cap_txt = cfg.get("fileToLinkCaptionText") or ""
+
+    # Copy messages từ nguồn (giữ nguyên album + premium emoji)
+    try:
+        from_chat = int(chat_id) if chat_id and chat_id.lstrip("-").isdigit() else chat_id
+        for mid in msg_ids:
+            try:
+                await context.bot.copy_message(
+                    chat_id=update.effective_chat.id,
+                    from_chat_id=from_chat,
+                    message_id=mid,
+                    caption=link_cap_txt if (link_cap_on and link_cap_txt) else None,
+                )
+            except Exception:
+                pass  # Nếu user xóa tin → skip
+    except Exception as e:
+        await update.message.reply_text(
+            "⚠️ Không gửi được nội dung. "
+            "Nếu bạn là người đã tạo link: hãy đảm bảo tin nhắn gốc chưa bị xóa.\n"
+            f"(_Mẹo: forward/lưu vào Saved Messages để link bền hơn_)",
+            parse_mode="Markdown",
+        )
 
 
 # ─── Error handler ────────────────────────────────────────────────────────────

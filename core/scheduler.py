@@ -59,20 +59,16 @@ def _scheduler_loop():
 
 
 def _tick():
-    """Kiểm tra xem có nên chạy không."""
-    from core.db import app_data_get
+    """Kiểm tra xem có nên chạy không. Lưu last_fired vào DB."""
     from core.state import add_log
 
-    cfg = app_data_get("schedule_config") or {}
+    cfg = _load_schedule_config()
+    if not cfg.get("enabled", True):
+        return
 
-    # Mặc định: enabled, 08:00, Asia/Ho_Chi_Minh, once
-    enabled    = cfg.get("enabled", True)
     start_time = cfg.get("start_time") or "08:00"
     interval   = cfg.get("interval") or "once"
     tz_name    = cfg.get("timezone") or "Asia/Ho_Chi_Minh"
-
-    if not enabled:
-        return
 
     try:
         try:
@@ -86,21 +82,73 @@ def _tick():
         date_str = now.strftime("%Y-%m-%d")
         hour     = now.hour
 
-        global _last_run_key
         run_key = _make_run_key(interval, date_str, hour, start_time)
 
-        # Chỉ chạy khi đúng giờ và chưa chạy trong window này
         if hhmm != start_time:
             return
-        if _last_run_key == run_key:
+
+        # Kiểm tra last_fired từ DB (persist qua restart)
+        db_key = _get_db_last_fired()
+        if db_key == run_key:
             return
 
-        _last_run_key = run_key
-        add_log("INFO", f"⏰ Scheduler trigger — {hhmm} [{interval}]", "scheduler")
+        # Cập nhật DB trước khi chạy (tránh fire 2 lần khi tick overlap)
+        _set_db_last_fired(run_key)
+
+        add_log("INFO", f"⏰ Scheduler trigger — {hhmm} [{interval}] (key={run_key})", "scheduler")
         _launch_job()
 
     except Exception as e:
         logger.error(f"_tick: {e}")
+
+
+def _load_schedule_config() -> dict:
+    """Đọc config từ DB (app_data['schedule_config']) hoặc schedule_jobs."""
+    try:
+        from core.db import app_data_get, get_conn
+        cfg = app_data_get("schedule_config") or {}
+        if cfg:
+            return cfg
+        # Fallback từ schedule_jobs table
+        conn = get_conn()
+        row  = conn.execute("SELECT * FROM schedule_jobs WHERE id=1").fetchone()
+        conn.close()
+        if row:
+            return {
+                "enabled":    bool(row["enabled"]),
+                "start_time": row["start_time"],
+                "timezone":   row["timezone"],
+                "interval":   row["interval_type"],
+            }
+    except Exception:
+        pass
+    return {"enabled": True, "start_time": "08:00", "timezone": "Asia/Ho_Chi_Minh", "interval": "once"}
+
+
+def _get_db_last_fired() -> str:
+    """Lấy last_fired_slot từ schedule_jobs (persist qua restart)."""
+    try:
+        from core.db import get_conn
+        conn = get_conn()
+        row  = conn.execute("SELECT last_fired_slot FROM schedule_jobs WHERE id=1").fetchone()
+        conn.close()
+        return row["last_fired_slot"] or "" if row else ""
+    except Exception:
+        return ""
+
+
+def _set_db_last_fired(slot: str):
+    """Lưu last_fired_slot vào DB."""
+    try:
+        from core.db import get_conn, now_ts
+        conn = get_conn()
+        conn.execute("""
+            UPDATE schedule_jobs SET last_fired_slot=?, last_fired_at=?, updated_at=? WHERE id=1
+        """, (slot, now_ts(), now_ts()))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
 
 
 def _make_run_key(interval: str, date_str: str, hour: int, start_time: str) -> str:
@@ -136,15 +184,19 @@ def _launch_job():
 async def _run_cycle():
     """
     Toàn bộ chu kỳ up bài:
-      1. Kết nối userbot (nếu cần)
-      2. Forward tất cả mappings
-      3. Forward ads cuối phiên
-      4. Bot thông báo "Bài mới đã lên"
+      1. Chạy từng mapping TUẦN TỰ (không song song — flood tính theo account userbot)
+      2. Ads cuối phiên
+      3. Bot thông báo "Bài mới đã lên"
     """
     from core.state import add_log, update_runtime
     from core.pyrogram_runner import is_connected, get_client
+    from core.mapping_engine import get_active_mappings_ordered
+    from core.forwarder import run_mapping_job, run_final_ads
+    from core.flood_engine import record_clean
+    from core.db import archive_upsert
+    import datetime
 
-    add_log("INFO", "Bắt đầu chu kỳ up bài theo lịch", "scheduler")
+    add_log("INFO", "⏰ Bắt đầu chu kỳ up bài theo lịch", "scheduler")
     update_runtime(current_action="scheduled_run")
 
     if not is_connected():
@@ -152,29 +204,43 @@ async def _run_cycle():
         update_runtime(current_action=None)
         return
 
-    client = get_client()
-    results_summary = []
+    client    = get_client()
+    today     = datetime.date.today().isoformat()
+    total_fwd = 0
+    results   = []
+    stop      = asyncio.Event()
 
     try:
-        # ─ 1. Forward tất cả mappings ─────────────────────────────────────────
-        from core.forwarder import run_all_mappings, run_final_ads
-        from core.db import mapping_list, archive_upsert
-        import datetime
-
-        stop = asyncio.Event()  # không stop trừ khi lỗi nghiêm trọng
-
-        # Thu thập kết quả để thông báo
-        mappings = [m for m in mapping_list() if m.get("enabled") == "active"]
-        total_fwd = 0
+        # ─ 1. Forward TUẦN TỰ từng mapping (theo order_index) ─────────────────
+        mappings = get_active_mappings_ordered()
+        add_log("INFO", f"Chạy {len(mappings)} mapping(s) tuần tự", "scheduler")
 
         for mapping in mappings:
+            if stop.is_set():
+                break
+            src = mapping.get("source_raw") or "?"
+            add_log("INFO", f"→ Mapping: {src} [{mapping.get('ads_mode','ads')}]", "scheduler")
             try:
-                result = await _run_mapping_and_collect(client, mapping, stop)
+                result = await run_mapping_job(client, mapping, stop)
                 if result:
-                    total_fwd += result.get("total_sent", 0)
-                    results_summary.append(result)
+                    summary = result.get("_summary") or {}
+                    sent    = summary.get("total_sent", 0)
+                    total_fwd += sent
+                    results.append(summary)
+                    # Lưu archive
+                    if sent > 0:
+                        archive_upsert(
+                            date=today, source=src,
+                            branch=mapping.get("ads_mode", "ads"), posts=sent,
+                        )
+                    record_clean("userbot")  # Ghi nhận lượt sạch
             except Exception as e:
-                add_log("ERROR", f"Mapping {mapping.get('source_raw','?')}: {e}", "scheduler")
+                add_log("ERROR", f"Mapping {src} lỗi: {e} — tiếp tục mapping kế", "scheduler")
+                # KHÔNG dừng: 1 lỗi không kẹt cả lượt
+
+            # Delay giữa các mapping (tôn trọng flood engine)
+            from core.flood_engine import get_adaptive_delay
+            await asyncio.sleep(get_adaptive_delay("userbot") + 1.0)
 
         # ─ 2. Ads cuối phiên ──────────────────────────────────────────────────
         try:
@@ -182,32 +248,19 @@ async def _run_cycle():
         except Exception as e:
             add_log("WARN", f"Ads cuối: {e}", "scheduler")
 
-        # ─ 3. Lưu archive + thông báo bot ────────────────────────────────────
-        today = datetime.date.today().isoformat()
-        for r in results_summary:
-            try:
-                archive_upsert(
-                    date=today,
-                    source=r.get("source", "?"),
-                    branch=r.get("branch", "ads"),
-                    posts=r.get("total_sent", 0),
-                )
-            except Exception:
-                pass
-
-        if results_summary and total_fwd > 0:
+        # ─ 3. Bot broadcast thông báo ─────────────────────────────────────────
+        if total_fwd > 0:
             try:
                 from core.bot_handler import notify_new_posts
-                sources    = ", ".join(set(r.get("source", "?") for r in results_summary))
-                all_chans  = []
-                for r in results_summary:
-                    all_chans.extend(r.get("channels", []))
-                # Gọi notify — bot broadcast tới toàn bộ user
+                sources   = ", ".join(set(r.get("source", "?") for r in results if r.get("source")))
+                all_chans = []
+                for r in results:
+                    all_chans.extend(r.get("channels") or [])
                 notify_new_posts(sources, total_fwd, list(set(all_chans)))
             except Exception as e:
                 add_log("WARN", f"notify_new_posts: {e}", "scheduler")
 
-        add_log("INFO", f"✅ Chu kỳ hoàn thành. Tổng {total_fwd} bài đã lên.", "scheduler")
+        add_log("INFO", f"✅ Chu kỳ hoàn thành. Tổng {total_fwd} bài. {len(mappings)} mapping.", "scheduler")
 
     finally:
         update_runtime(current_action=None)

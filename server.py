@@ -105,8 +105,24 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def auth_middleware(request: Request, call_next):
+    """Bảo vệ tất cả /api/* route (trừ exempt list)."""
+    from core.auth import check_auth, is_auth_exempt, _is_disabled
+    path = request.url.path
+    # Chỉ bảo vệ /api/* và không phải exempt
+    if path.startswith("/api/") and not is_auth_exempt(path):
+        if not _is_disabled() and not check_auth(request):
+            return JSONResponse(
+                {"ok": False, "error": "Chưa đăng nhập", "code": "auth_required"},
+                status_code=401,
+            )
+    return await call_next(request)
+
 # ─── Register routers ─────────────────────────────────────────────────────────
 
+from core.auth import auth_router
 from routers.health import router as health_router
 from routers.runtime import router as runtime_router
 from routers.channels import router as channels_router
@@ -127,7 +143,7 @@ from routers.app_data import router as app_data_router
 from routers.botops import router as botops_router
 
 for r in [
-    health_router, runtime_router, channels_router, mappings_router,
+    auth_router, health_router, runtime_router, channels_router, mappings_router,
     registry_router, bot_config_router, view_codes_router, broadcast_router,
     bot_admin_router, userbot_router, settings_router, ads_router,
     backup_router, logs_router, telegram_router, channel_meta_router,

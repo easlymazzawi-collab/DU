@@ -21,65 +21,19 @@ import logging
 from typing import Optional
 
 from core.state import add_log
+from core.flood_engine import (
+    flood_wait_globally, get_global_bucket, record_clean,
+    get_adaptive_delay, TokenBucket,
+)
 
 logger = logging.getLogger(__name__)
 
-# ─── Constants (từ v30) ───────────────────────────────────────────────────────
-FWD_BASE_DELAY_SEC          = 1.5
-FWD_JITTER_SEC              = 0.5
+# ─── Constants ────────────────────────────────────────────────────────────────
 FWD_MAX_RETRY               = 6
 FWD_BETWEEN_CHANNELS_SEC    = 2.0
 FWD_MAX_CONCURRENT_CHANNELS = 2
 FWD_BATCH_SIZE              = 50
 FWD_BATCH_MIN_DELAY         = 1.0
-FWD_GLOBAL_RATE             = 10.0
-FWD_GLOBAL_BURST            = 15
-
-# ─── TokenBucket (từ v30 / asmtoki) ──────────────────────────────────────────
-
-class TokenBucket:
-    def __init__(self, rate: float, capacity: float):
-        self.rate     = rate
-        self.capacity = capacity
-        self.tokens   = capacity
-        self.last     = time.monotonic()
-        self.lock     = asyncio.Lock()
-
-    async def acquire(self, n: float = 1.0):
-        async with self.lock:
-            now     = time.monotonic()
-            elapsed = now - self.last
-            self.tokens = min(self.capacity, self.tokens + elapsed * self.rate)
-            self.last   = now
-            if self.tokens >= n:
-                self.tokens -= n
-                return
-            need = n - self.tokens
-            wait = need / self.rate
-            self.tokens = 0
-            self.last   = now + wait
-        await asyncio.sleep(wait)
-
-
-# ─── Global flood gate ────────────────────────────────────────────────────────
-
-_flood_gate  = asyncio.Lock()
-_flood_until = 0.0
-
-
-async def flood_wait_globally(seconds: float, source: str = ""):
-    global _flood_until
-    async with _flood_gate:
-        now       = time.monotonic()
-        remaining = _flood_until - now
-        if remaining > 0:
-            add_log("WARN", f"[{source}] flood gate đang chờ {remaining:.0f}s", "flood")
-            await asyncio.sleep(remaining)
-            return
-        _flood_until = time.monotonic() + seconds
-        add_log("WARN", f"[{source}] FloodWait toàn cục {seconds:.0f}s", "flood")
-        await asyncio.sleep(seconds)
-        _flood_until = 0.0
 
 
 # ─── Error categories ─────────────────────────────────────────────────────────
@@ -190,7 +144,7 @@ async def forward_sequence_to_channel(client, target_id: int, sequence: list):
             peer_cache[chat_id] = await client.resolve_peer(chat_id)
         return peer_cache[chat_id]
 
-    bucket  = TokenBucket(FWD_GLOBAL_RATE, FWD_GLOBAL_BURST)
+    bucket  = get_global_bucket()
     last_ts = [0.0]
 
     # ── Bước 1: Expand sequence (album detection) ─────────────────────────────
