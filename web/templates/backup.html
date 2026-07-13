@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}Backup – Forum Bot Admin{% endblock %}
+{% block page_title %}💾 Quản Lý Backup{% endblock %}
+
+{% block content %}
+
+<!-- Status overview -->
+<div class="grid-2col">
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">📊 Trạng Thái Backup</h2>
+      <button class="btn btn-sm" onclick="refreshStatus()">🔄 Làm mới</button>
+    </div>
+    <div id="statusPanel">
+      <table class="table">
+        <tbody>
+          <tr>
+            <td>Scheduler</td>
+            <td>
+              {% if status.scheduler_on %}
+                <span class="badge badge-active">✅ Đang chạy</span>
+              {% else %}
+                <span class="badge badge-gray">⏸ Tắt (chỉ manual)</span>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td>Chu kỳ</td>
+            <td>Mỗi {{ status.interval_hours }}h</td>
+          </tr>
+          <tr>
+            <td>Giữ backup</td>
+            <td>{{ status.keep_days }} ngày</td>
+          </tr>
+          <tr>
+            <td>Thư mục lưu</td>
+            <td><code>{{ status.backup_dir }}/</code></td>
+          </tr>
+          <tr>
+            <td>Số file hiện có</td>
+            <td>{{ status.local_file_count }}</td>
+          </tr>
+          <tr>
+            <td>Backup gần nhất</td>
+            <td>
+              {% if status.last_backup_at %}
+                {{ status.last_backup_at }} &nbsp; <span class="text-muted">({{ status.last_backup_file }})</span>
+              {% else %}
+                <span class="text-muted">Chưa có</span>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td>Database</td>
+            <td>
+              {% if status.db_exists %}
+                <span class="badge badge-active">✅ Tồn tại</span>
+              {% else %}
+                <span class="badge badge-danger">❌ Không tìm thấy DB</span>
+              {% endif %}
+            </td>
+          </tr>
+          <tr>
+            <td>Gửi Telegram</td>
+            <td>
+              {% if status.telegram_enabled %}
+                {% if status.telegram_ready %}
+                  <span class="badge badge-active">✅ Bật (sẵn sàng)</span>
+                {% else %}
+                  <span class="badge badge-warn">⚠️ Bật nhưng thiếu cấu hình</span>
+                {% endif %}
+              {% else %}
+                <span class="badge badge-gray">Tắt (BACKUP_TO_TELEGRAM=0)</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% if status.skip_reasons %}
+          <tr>
+            <td>Ghi chú</td>
+            <td>
+              {% for r in status.skip_reasons %}
+                <div class="text-muted">ℹ️ {{ r }}</div>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <h2 class="card-title">⚡ Backup Thủ Công</h2>
+    </div>
+    <div style="padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+      <p class="text-muted">Tạo backup ngay — sao lưu DB + state file forwarder vào <code>{{ status.backup_dir }}/</code></p>
+
+      <button class="btn btn-primary" onclick="runBackup(false)" id="btnBackupLocal">
+        💾 Backup Local
+      </button>
+
+      {% if status.telegram_enabled and status.telegram_ready %}
+      <button class="btn" onclick="runBackup(true)" id="btnBackupTg" style="background:var(--blue-soft);color:var(--blue);">
+        ✈️ Backup + Gửi Telegram
+      </button>
+      {% else %}
+      <button class="btn" disabled title="Cần BACKUP_TO_TELEGRAM=1 + BOT_TOKEN + DEST_FORUM_ID">
+        ✈️ Gửi Telegram (chưa cấu hình)
+      </button>
+      {% endif %}
+
+      <div id="backupResult" style="display:none" class="alert alert-ok">
+        <span>✅</span> <span id="backupMsg"></span>
+      </div>
+      <div id="backupError" style="display:none" class="alert alert-warn">
+        <span>❌</span> <span id="backupErrMsg"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Files list -->
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">📂 Danh Sách File Backup ({{ files|length }})</h2>
+  </div>
+  <div class="table-wrap" id="fileTable">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Tên File</th>
+          <th>Kích Thước</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in files %}
+        <tr>
+          <td><code>{{ f.name }}</code></td>
+          <td>{{ f.size_kb }} KB</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="2" class="empty">Chưa có file backup nào. Nhấn "Backup Local" để tạo.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- How-to guide -->
+<div class="card">
+  <div class="card-header">
+    <h2 class="card-title">📖 Hướng Dẫn Cấu Hình Backup</h2>
+  </div>
+  <div style="padding: 16px; display: flex; flex-direction: column; gap: 12px;">
+    <div class="guide-steps">
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <strong>Backup local tự động (mặc định)</strong>
+          <p>Backup chạy mỗi 24h, lưu tại <code>backups/</code>. Giữ 7 ngày gần nhất.</p>
+          <pre style="background:var(--panel-elevated);padding:8px;border-radius:6px;font-size:12px;">BACKUP_INTERVAL_HOURS=24
+BACKUP_KEEP_DAYS=7</pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <strong>Gửi backup lên Telegram (tuỳ chọn)</strong>
+          <p>Mỗi lần backup, file zip được gửi lên topic "backup" trong forum đích.</p>
+          <pre style="background:var(--panel-elevated);padding:8px;border-radius:6px;font-size:12px;">BACKUP_TO_TELEGRAM=1
+DEST_FORUM_ID=-100xxxxxxxxx   # forum đích chứa topic backup</pre>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-body">
+          <strong>Backup thủ công bất kỳ lúc nào</strong>
+          <p>Dùng nút trên trang này, hoặc qua terminal:</p>
+          <pre style="background:var(--panel-elevated);padding:8px;border-radius:6px;font-size:12px;">python utils/backup.py
+python utils/backup.py --telegram   # bắt buộc gửi Telegram</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function runBackup(sendTelegram) {
+  const btn = document.getElementById(sendTelegram ? 'btnBackupTg' : 'btnBackupLocal');
+  const res = document.getElementById('backupResult');
+  const err = document.getElementById('backupError');
+  res.style.display = 'none';
+  err.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = '⏳ Đang backup…';
+  try {
+    const r = await fetch('/api/backup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ telegram: sendTelegram }),
+    });
+    const j = await r.json();
+    if (j.ok) {
+      document.getElementById('backupMsg').textContent =
+        `Đã tạo: ${j.path || ''}` + (j.sent_telegram ? ' · ✈️ Đã gửi Telegram' : '');
+      res.style.display = 'flex';
+      setTimeout(() => location.reload(), 2000);
+    } else {
+      document.getElementById('backupErrMsg').textContent = j.error || 'Backup thất bại';
+      err.style.display = 'flex';
+    }
+  } catch (e) {
+    document.getElementById('backupErrMsg').textContent = String(e);
+    err.style.display = 'flex';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = sendTelegram ? '✈️ Backup + Gửi Telegram' : '💾 Backup Local';
+  }
+}
+
+async function refreshStatus() {
+  const r = await fetch('/api/backup');
+  const j = await r.json();
+  if (j.ok && j.status) {
+    showToast('✅ Trạng thái đã cập nhật');
+    setTimeout(() => location.reload(), 800);
+  }
+}
+</script>
+{% endblock %}
