@@ -163,6 +163,9 @@ AUTH_EXEMPT_PREFIXES = (
     "/static/",
     "/api/auth/",
     "/api/health",
+    "/api/realtime/",   # SSE stream — UI cần trước khi auth
+    "/api/logs/stream", # SSE log stream
+    "/api/runtime/logs",# Log history HTTP fallback
 )
 
 
