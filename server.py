@@ -33,23 +33,61 @@ async def lifespan(app: FastAPI):
     init_db()
     add_log("INFO", "Server khởi động, DB đã init", "server")
 
-    # Try to auto-reconnect userbot if session exists
+    # Auto-reconnect userbot nếu session đã có
     try:
         from core.db import userbot_config_get
         cfg = userbot_config_get()
         session = cfg.get("session_path") or "data/sessions/admin_userbot.session"
-        if os.path.exists(session + ".session") or os.path.exists(session):
-            from core.pyrogram_runner import start_login
-            # Don't auto-login (requires phone), just log
-            add_log("INFO", f"Session file tìm thấy: {session}", "userbot")
+        session_file = session if session.endswith(".session") else session + ".session"
+        if os.path.exists(session_file):
+            add_log("INFO", f"Session file tìm thấy: {session_file} — đang kết nối…", "userbot")
+            try:
+                from core.pyrogram_runner import _auto_connect
+                _auto_connect(cfg)
+            except Exception as e:
+                add_log("WARN", f"Auto-connect userbot: {e}", "userbot")
+        else:
+            add_log("INFO", "Session chưa có — đăng nhập ở tab Admin userbot", "userbot")
     except Exception as e:
-        logger.warning(f"Auto-reconnect userbot: {e}")
+        logger.warning(f"Auto-reconnect check: {e}")
+
+    # Khởi động Telegram Bot (nếu có BOT_TOKEN)
+    try:
+        from core.bot_handler import start_bot
+        if os.getenv("BOT_TOKEN") or _check_bot_token():
+            started = start_bot()
+            if not started:
+                add_log("INFO", "BOT_TOKEN chưa set — bot Telegram chưa chạy", "bot")
+    except Exception as e:
+        add_log("WARN", f"Bot startup: {e}", "bot")
+
+    # Khởi động scheduler
+    try:
+        from core.scheduler import start_scheduler
+        start_scheduler()
+    except Exception as e:
+        add_log("WARN", f"Scheduler startup: {e}", "scheduler")
 
     logger.info("Server sẵn sàng tại http://0.0.0.0:8000")
     yield
+
     # Shutdown
     add_log("INFO", "Server đang tắt", "server")
+    try:
+        from core.bot_handler import stop_bot
+        stop_bot()
+    except Exception:
+        pass
     logger.info("Server đã tắt")
+
+
+def _check_bot_token() -> bool:
+    try:
+        from core.db import bot_config_get
+        cfg = bot_config_get("_all_")
+        return bool(cfg and (cfg.get("cfg") or {}).get("bot_token"))
+    except Exception:
+        return False
 
 
 app = FastAPI(

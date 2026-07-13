@@ -248,6 +248,61 @@ def get_login_status() -> dict:
     }
 
 
+def _auto_connect(cfg: dict):
+    """
+    Tự kết nối lại userbot khi server start nếu session đã có.
+    Không cần OTP vì session đã được lưu trước đó.
+    """
+    global _client, _client_loop, _client_thread
+    api_id   = int(cfg.get("api_id") or os.getenv("API_ID", "0") or 0)
+    api_hash = cfg.get("api_hash") or os.getenv("API_HASH", "")
+    session  = cfg.get("session_path") or "data/sessions/admin_userbot.session"
+
+    if not api_id or not api_hash:
+        add_log("WARN", "API_ID/API_HASH chưa set — không thể auto-connect", "userbot")
+        return
+
+    loop = asyncio.new_event_loop()
+
+    def _run_loop():
+        asyncio.set_event_loop(loop)
+        loop.run_forever()
+
+    t = threading.Thread(target=_run_loop, daemon=True, name="pyrogram-auto")
+    t.start()
+
+    async def _do():
+        try:
+            from pyrogram import Client as PyrogramClient
+            c = PyrogramClient(name=session, api_id=api_id, api_hash=api_hash)
+            await c.connect()
+            if await c.is_user_authorized():
+                me = await c.get_me()
+                global _client, _client_loop, _client_thread
+                _client = c
+                _client_loop = loop
+                _client_thread = t
+                _login_state["step"] = "logged_in"
+                update_runtime(
+                    userbot_connected=True,
+                    userbot_name=f"{me.first_name} {me.last_name or ''}".strip(),
+                    userbot_phone=_login_state.get("phone") or cfg.get("phone") or "",
+                    userbot_login_at=time.time(),
+                )
+                add_log("INFO", f"Auto-connect thành công: {me.first_name} (@{me.username})", "userbot")
+            else:
+                await c.disconnect()
+                add_log("WARN", "Session hết hạn — cần đăng nhập lại", "userbot")
+        except Exception as e:
+            add_log("ERROR", f"Auto-connect lỗi: {e}", "userbot")
+
+    fut = asyncio.run_coroutine_threadsafe(_do(), loop)
+    try:
+        fut.result(timeout=15)
+    except Exception as e:
+        add_log("ERROR", f"Auto-connect timeout: {e}", "userbot")
+
+
 # ─── Channel operations ───────────────────────────────────────────────────────
 
 def _run_in_loop(coro, timeout: float = 30):
